@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { ingestList, removeOrphans } from "./people.ts"
+import { rebuildPeople } from "./people.ts"
 
 export class HttpError extends Error {
   status: number
@@ -11,18 +11,23 @@ export class HttpError extends Error {
   }
 }
 
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+
 // ---------- Events ----------
 
 interface EventRow {
   id: string
   name: string
-  date: string
+  date: string | null
   start_time: string
   end_time: string
   location: string
+  partners: string
   capacity: number | null
   description: string
   created_at: string
+  list_count?: number
+  registrant_count?: number
 }
 
 const toEvent = (r: EventRow) => ({
@@ -32,27 +37,43 @@ const toEvent = (r: EventRow) => ({
   startTime: r.start_time,
   endTime: r.end_time,
   location: r.location,
+  partners: r.partners ? r.partners.split(",").map((p) => p.trim()).filter(Boolean) : [],
   capacity: r.capacity,
   description: r.description,
   createdAt: r.created_at,
+  listCount: r.list_count ?? 0,
+  registrantCount: r.registrant_count ?? 0,
 })
 
+const EVENT_SELECT = `
+  SELECT e.*,
+    (SELECT COUNT(*) FROM guest_lists g WHERE g.event_id = e.id) AS list_count,
+    (SELECT COUNT(DISTINCT r.person_id) FROM registrations r
+       JOIN guest_lists g ON g.id = r.list_id WHERE g.event_id = e.id) AS registrant_count
+  FROM events e`
+
 export function listEvents() {
-  const rows = db.prepare("SELECT * FROM events ORDER BY date, start_time").all() as unknown as EventRow[]
+  const rows = db.prepare(`${EVENT_SELECT} ORDER BY e.date IS NULL, e.date, e.start_time`).all() as unknown as EventRow[]
   return rows.map(toEvent)
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+function getEvent(id: string) {
+  const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(id) as EventRow | undefined
+  if (!row) throw new HttpError(404, "Event not found.")
+  return toEvent(row)
+}
 
-export function createEvent(body: Record<string, unknown>) {
+/** Validate an event body. Date may be null for undated events (e.g. "Miscellaneous events"). */
+function parseEvent(body: Record<string, unknown>) {
   const name = str(body.name)
-  const date = str(body.date)
+  const date = body.date === null ? null : str(body.date)
   const startTime = str(body.startTime)
   const endTime = str(body.endTime)
   const capacity = body.capacity === null || body.capacity === undefined || body.capacity === "" ? null : Number(body.capacity)
+  const partners = Array.isArray(body.partners) ? body.partners.map(str).filter(Boolean).join(", ") : str(body.partners)
 
   if (!name) throw new HttpError(400, "Name is required.")
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Date must be YYYY-MM-DD.")
+  if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Date must be YYYY-MM-DD, or null.")
   for (const t of [startTime, endTime]) {
     if (t && !/^\d{2}:\d{2}$/.test(t)) throw new HttpError(400, "Times must be HH:MM.")
   }
@@ -60,28 +81,44 @@ export function createEvent(body: Record<string, unknown>) {
   if (capacity !== null && !(Number.isInteger(capacity) && capacity > 0)) {
     throw new HttpError(400, "Capacity must be a whole number above 0.")
   }
-
-  const row: EventRow = {
-    id: randomUUID(),
+  return {
     name,
     date,
     start_time: startTime,
     end_time: endTime,
     location: str(body.location),
+    partners,
     capacity,
     description: str(body.description),
-    created_at: new Date().toISOString(),
   }
+}
+
+export function createEvent(body: Record<string, unknown>) {
+  const id = randomUUID()
   db.prepare(
-    `INSERT INTO events (id, name, date, start_time, end_time, location, capacity, description, created_at)
-     VALUES (:id, :name, :date, :start_time, :end_time, :location, :capacity, :description, :created_at)`,
-  ).run({ ...row })
-  return toEvent(row)
+    `INSERT INTO events (id, name, date, start_time, end_time, location, partners, capacity, description, created_at)
+     VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :capacity, :description, :created_at)`,
+  ).run({ id, ...parseEvent(body), created_at: new Date().toISOString() })
+  return getEvent(id)
+}
+
+export function updateEvent(id: string, body: Record<string, unknown>) {
+  const { changes } = db
+    .prepare(
+      `UPDATE events SET name = :name, date = :date, start_time = :start_time, end_time = :end_time,
+         location = :location, partners = :partners, capacity = :capacity, description = :description
+       WHERE id = :id`,
+    )
+    .run({ id, ...parseEvent(body) })
+  if (!changes) throw new HttpError(404, "Event not found.")
+  rebuildPeople() // event dates decide whose organisation / role is most recent
+  return getEvent(id)
 }
 
 export function deleteEvent(id: string) {
   const { changes } = db.prepare("DELETE FROM events WHERE id = ?").run(id)
   if (!changes) throw new HttpError(404, "Event not found.")
+  rebuildPeople()
 }
 
 // ---------- Guest lists ----------
@@ -92,6 +129,10 @@ interface GuestListRow {
   columns: string
   row_count: number
   created_at: string
+  event_id: string | null
+  event_name: string | null
+  event_date: string | null
+  registrant_count: number
 }
 
 const toSummary = (r: GuestListRow) => ({
@@ -99,16 +140,30 @@ const toSummary = (r: GuestListRow) => ({
   fileName: r.file_name,
   rowCount: r.row_count,
   createdAt: r.created_at,
+  eventId: r.event_id,
+  eventName: r.event_name,
+  eventDate: r.event_date,
+  registrantCount: r.registrant_count,
 })
 
+const LIST_SELECT = `
+  SELECT g.*, e.name AS event_name, e.date AS event_date,
+    (SELECT COUNT(*) FROM registrations r WHERE r.list_id = g.id) AS registrant_count
+  FROM guest_lists g LEFT JOIN events e ON e.id = g.event_id`
+
 export function listGuestLists() {
-  const rows = db.prepare("SELECT * FROM guest_lists ORDER BY created_at DESC").all() as unknown as GuestListRow[]
+  const rows = db.prepare(`${LIST_SELECT} ORDER BY g.created_at DESC`).all() as unknown as GuestListRow[]
   return rows.map(toSummary)
 }
 
+function getSummary(id: string) {
+  const row = db.prepare(`${LIST_SELECT} WHERE g.id = ?`).get(id) as GuestListRow | undefined
+  if (!row) throw new HttpError(404, "Guest list not found.")
+  return row
+}
+
 export function getGuestList(id: string) {
-  const list = db.prepare("SELECT * FROM guest_lists WHERE id = ?").get(id) as GuestListRow | undefined
-  if (!list) throw new HttpError(404, "Guest list not found.")
+  const list = getSummary(id)
   const guests = db
     .prepare(`SELECT "values" FROM guests WHERE list_id = ? ORDER BY position`)
     .all(id) as { values: string }[]
@@ -119,31 +174,44 @@ export function getGuestList(id: string) {
   }
 }
 
+function parseEventId(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null
+  const id = str(value)
+  if (!db.prepare("SELECT 1 FROM events WHERE id = ?").get(id)) throw new HttpError(400, "That event doesn’t exist.")
+  return id
+}
+
 export function createGuestList(body: Record<string, unknown>) {
   const fileName = str(body.fileName) || "guests.csv"
   const { header, rows } = body
   const isStrings = (a: unknown): a is string[] => Array.isArray(a) && a.every((v) => typeof v === "string")
   if (!isStrings(header) || header.length === 0) throw new HttpError(400, "header must be a non-empty array of strings.")
   if (!Array.isArray(rows) || !rows.every(isStrings)) throw new HttpError(400, "rows must be an array of string arrays.")
+  const eventId = parseEventId(body.eventId)
 
   const id = randomUUID()
-  const createdAt = new Date().toISOString()
   tx(() => {
     db.prepare(
-      "INSERT INTO guest_lists (id, file_name, columns, row_count, created_at) VALUES (?, ?, ?, ?, ?)",
-    ).run(id, fileName, JSON.stringify(header), rows.length, createdAt)
+      "INSERT INTO guest_lists (id, file_name, columns, row_count, created_at, event_id) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(id, fileName, JSON.stringify(header), rows.length, new Date().toISOString(), eventId)
     const insert = db.prepare(`INSERT INTO guests (list_id, position, "values") VALUES (?, ?, ?)`)
     rows.forEach((r, i) => insert.run(id, i, JSON.stringify(r)))
-    ingestList(id, header, rows)
   })
-  return { id, fileName, rowCount: rows.length, createdAt }
+  rebuildPeople()
+  return toSummary(getSummary(id))
+}
+
+/** Link a guest list to an event (or unlink with eventId: null). */
+export function updateGuestList(id: string, body: Record<string, unknown>) {
+  if (!("eventId" in body)) throw new HttpError(400, "Nothing to update.")
+  const { changes } = db.prepare("UPDATE guest_lists SET event_id = ? WHERE id = ?").run(parseEventId(body.eventId), id)
+  if (!changes) throw new HttpError(404, "Guest list not found.")
+  rebuildPeople()
+  return toSummary(getSummary(id))
 }
 
 export function deleteGuestList(id: string) {
-  const { changes } = tx(() => {
-    const result = db.prepare("DELETE FROM guest_lists WHERE id = ?").run(id)
-    removeOrphans() // people who were only in this list leave the master list too
-    return result
-  })
+  const { changes } = db.prepare("DELETE FROM guest_lists WHERE id = ?").run(id)
   if (!changes) throw new HttpError(404, "Guest list not found.")
+  rebuildPeople() // people who were only in this list leave the master list
 }

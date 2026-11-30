@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CalendarPlusIcon, MapPinIcon, MoreHorizontalIcon, Trash2Icon, UsersIcon } from "lucide-react"
+import { CalendarPlusIcon, HandshakeIcon, MapPinIcon, MoreHorizontalIcon, Trash2Icon, UserCheckIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatEventDate, todayISO, type LeaderEvent } from "@/lib/events"
+import { formatEventDate, parseDate, todayISO, type LeaderEvent } from "@/lib/events"
 import { href } from "@/lib/router"
 
 type Filter = "upcoming" | "past" | "all"
@@ -32,10 +32,12 @@ export function EventsPage({
   const [filter, setFilter] = useState<Filter>("upcoming")
   const today = todayISO()
 
-  const byDate = (a: LeaderEvent, b: LeaderEvent) =>
-    (a.date + a.startTime).localeCompare(b.date + b.startTime)
-  const upcoming = events.filter((e) => e.date >= today).sort(byDate)
-  const past = events.filter((e) => e.date < today).sort((a, b) => byDate(b, a))
+  // Undated events (e.g. "Miscellaneous events") sort as the oldest past events.
+  const key = (e: LeaderEvent) => (e.date ?? "0000-00-00") + e.startTime
+  const byDate = (a: LeaderEvent, b: LeaderEvent) => key(a).localeCompare(key(b))
+  const isPast = (e: LeaderEvent) => !e.date || e.date < today
+  const upcoming = events.filter((e) => !isPast(e)).sort(byDate)
+  const past = events.filter(isPast).sort((a, b) => byDate(b, a))
   const shown = filter === "upcoming" ? upcoming : filter === "past" ? past : [...upcoming, ...past]
 
   return (
@@ -86,7 +88,7 @@ export function EventsPage({
           ) : (
             <div className="grid gap-3">
               {shown.map((e) => (
-                <EventRow key={e.id} event={e} isPast={e.date < today} onDelete={onDelete} />
+                <EventRow key={e.id} event={e} isPast={isPast(e)} onDelete={onDelete} />
               ))}
             </div>
           )}
@@ -105,17 +107,23 @@ function EventRow({
   isPast: boolean
   onDelete: (id: string) => Promise<void>
 }) {
-  const [y, m, d] = event.date.split("-").map(Number)
-  const date = new Date(y, m - 1, d)
+  const date = event.date ? parseDate(event.date) : null
 
   return (
     <Card size="sm" className={isPast ? "opacity-70" : undefined}>
       <CardContent className="flex items-start gap-4">
         <div className="flex w-14 shrink-0 flex-col items-center rounded-lg border bg-muted/50 py-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground uppercase">
-            {date.toLocaleDateString(undefined, { month: "short" })}
-          </span>
-          <span className="text-xl leading-tight font-semibold tabular-nums">{date.getDate()}</span>
+          {date ? (
+            <>
+              <span className="text-[11px] font-medium text-muted-foreground uppercase">
+                {date.toLocaleDateString(undefined, { month: "short" })}
+              </span>
+              <span className="text-xl leading-tight font-semibold tabular-nums">{date.getDate()}</span>
+              <span className="text-[10px] text-muted-foreground tabular-nums">{date.getFullYear()}</span>
+            </>
+          ) : (
+            <span className="py-2 text-xl leading-tight font-semibold text-muted-foreground">—</span>
+          )}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -129,6 +137,18 @@ function EventRow({
               <span className="flex items-center gap-1">
                 <MapPinIcon className="size-3.5" />
                 {event.location}
+              </span>
+            )}
+            {event.registrantCount > 0 && (
+              <span className="flex items-center gap-1">
+                <UserCheckIcon className="size-3.5" />
+                {event.registrantCount.toLocaleString()} registered
+              </span>
+            )}
+            {event.partners.length > 0 && (
+              <span className="flex items-center gap-1">
+                <HandshakeIcon className="size-3.5" />
+                {event.partners.join(", ")}
               </span>
             )}
             {event.capacity !== null && (

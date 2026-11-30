@@ -70,6 +70,61 @@ const migrations: string[] = [
   );
   CREATE INDEX person_appearances_person ON person_appearances (person_id);
   `,
+  `
+  -- Events: date becomes optional (e.g. "Miscellaneous events"), and partners are recorded.
+  CREATE TABLE events_v3 (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    date        TEXT,                       -- YYYY-MM-DD, NULL when undated
+    start_time  TEXT NOT NULL DEFAULT '',
+    end_time    TEXT NOT NULL DEFAULT '',
+    location    TEXT NOT NULL DEFAULT '',
+    partners    TEXT NOT NULL DEFAULT '',   -- comma-separated
+    capacity    INTEGER,
+    description TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL
+  );
+  INSERT INTO events_v3 (id, name, date, start_time, end_time, location, capacity, description, created_at)
+    SELECT id, name, date, start_time, end_time, location, capacity, description, created_at FROM events;
+  DROP TABLE events;
+  ALTER TABLE events_v3 RENAME TO events;
+  CREATE INDEX events_date ON events (date);
+
+  -- Each imported guest list can belong to an event.
+  ALTER TABLE guest_lists ADD COLUMN event_id TEXT REFERENCES events (id) ON DELETE SET NULL;
+
+  -- The people tables are derived from guest lists and rebuilt by server/people.ts,
+  -- so they are recreated here rather than migrated.
+  DROP TABLE person_appearances;
+  DROP TABLE people;
+
+  CREATE TABLE people (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL DEFAULT '',
+    email         TEXT NOT NULL DEFAULT '',   -- most recently used email
+    linkedin      TEXT NOT NULL DEFAULT '',   -- linkedin.com/in/<slug>, lowercased slug
+    organisation  TEXT NOT NULL DEFAULT '',
+    role          TEXT NOT NULL DEFAULT '',
+    first_seen_at TEXT NOT NULL
+  );
+  CREATE INDEX people_linkedin ON people (linkedin);
+
+  -- Every email a person has registered with (work and personal).
+  CREATE TABLE person_emails (
+    email     TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE
+  );
+
+  -- One row per person per guest list, however many passes they bought.
+  CREATE TABLE registrations (
+    person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+    list_id   TEXT NOT NULL REFERENCES guest_lists (id) ON DELETE CASCADE,
+    status    TEXT NOT NULL DEFAULT 'registered',
+    passes    INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (person_id, list_id)
+  );
+  CREATE INDEX registrations_list ON registrations (list_id);
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

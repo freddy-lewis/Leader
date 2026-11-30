@@ -5,16 +5,19 @@ import { api } from "@/lib/api"
 export interface LeaderEvent {
   id: string
   name: string
-  date: string // YYYY-MM-DD
+  date: string | null // YYYY-MM-DD, null when undated (e.g. "Miscellaneous events")
   startTime: string // HH:MM, optional
   endTime: string // HH:MM, optional
   location: string
+  partners: string[]
   capacity: number | null
   description: string
   createdAt: string // ISO
+  listCount: number
+  registrantCount: number
 }
 
-export type NewEvent = Omit<LeaderEvent, "id" | "createdAt">
+export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount">
 
 /** Events stored in the SQLite database via the local API. */
 export function useEvents() {
@@ -40,8 +43,9 @@ export function useEvents() {
   const addEvent = useCallback(async (input: NewEvent) => {
     const event = await api<LeaderEvent>("POST", "/events", input)
     setEvents((prev) => [...prev, event])
+    void reload() // refresh counts
     return event
-  }, [])
+  }, [reload])
 
   const deleteEvent = useCallback(async (id: string) => {
     await api("DELETE", `/events/${id}`)
@@ -58,7 +62,14 @@ export function todayISO() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** Parse YYYY-MM-DD as a local date. */
+export function parseDate(date: string) {
+  const [y, m, d] = date.split("-").map(Number)
+  return new Date(y, m - 1, d)
+}
+
 export function formatEventDate(e: Pick<LeaderEvent, "date" | "startTime" | "endTime">) {
+  if (!e.date) return "No date"
   const [y, m, d] = e.date.split("-").map(Number)
   const day = new Date(y, m - 1, d).toLocaleDateString(undefined, {
     weekday: "short",

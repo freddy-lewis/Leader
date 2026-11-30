@@ -7,6 +7,8 @@ import {
   deleteEvent,
   deleteGuestList,
   getGuestList,
+  updateEvent,
+  updateGuestList,
   listEvents,
   listGuestLists,
 } from "./api.ts"
@@ -22,10 +24,12 @@ type Handler = (params: string[], body: Record<string, unknown>) => unknown
 const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/events$/, () => listEvents()],
   ["POST", /^\/api\/events$/, (_, body) => createEvent(body)],
+  ["PATCH", /^\/api\/events\/([\w-]+)$/, ([id], body) => updateEvent(id, body)],
   ["DELETE", /^\/api\/events\/([\w-]+)$/, ([id]) => deleteEvent(id)],
   ["GET", /^\/api\/guest-lists$/, () => listGuestLists()],
   ["POST", /^\/api\/guest-lists$/, (_, body) => createGuestList(body)],
   ["GET", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => getGuestList(id)],
+  ["PATCH", /^\/api\/guest-lists\/([\w-]+)$/, ([id], body) => updateGuestList(id, body)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
   ["GET", /^\/api\/people$/, () => listPeople()],
 ]
@@ -66,7 +70,7 @@ const server = createServer(async (req, res) => {
     if (!route) throw new HttpError(405, "Method not allowed.")
 
     const params = route[1].exec(url.pathname)!.slice(1)
-    const body = method === "POST" ? await readJson(req) : {}
+    const body = method === "POST" || method === "PATCH" ? await readJson(req) : {}
     const result = route[2](params, body)
     send(res, result === undefined ? 204 : method === "POST" ? 201 : 200, result)
   } catch (err) {

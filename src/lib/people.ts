@@ -1,12 +1,27 @@
+export interface Registration {
+  listId: string
+  fileName: string
+  eventId: string | null
+  eventName: string | null
+  eventDate: string | null
+  status: string // "registered", "approved", "waitlist", …
+  passes: number
+}
+
 export interface Person {
   id: string
   name: string
-  email: string
+  email: string // most recently used
+  emails: string[] // every email they've registered with
+  linkedin: string // profile URL, or ""
   organisation: string
   role: string
   firstSeenAt: string
-  lists: { id: string; fileName: string }[]
+  registrations: Registration[] // oldest event first
 }
+
+/** Distinct events a person registered for (a list without an event counts on its own). */
+export const eventCount = (p: Person) => new Set(p.registrations.map((r) => r.eventId ?? `list:${r.listId}`)).size
 
 export const NOT_SPECIFIED = "__none"
 
