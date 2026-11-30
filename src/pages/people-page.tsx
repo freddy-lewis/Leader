@@ -386,7 +386,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </div>
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
-        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
+        <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {hasOrgTypes && (
           <FacetFilter title="Org type" icon={Building2Icon} options={orgTypeOptions} selected={orgTypes} onChange={setOrgTypes} />
         )}

@@ -89,7 +89,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="flex flex-wrap items-center gap-2">
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
-        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
+        <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {filtering && (
           <Button variant="ghost" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()); setSeniorities(new Set()) }}>
             Reset

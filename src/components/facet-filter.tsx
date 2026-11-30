@@ -22,8 +22,11 @@ export function FacetFilter({
   options,
   selected,
   onChange,
+  plural,
 }: {
   title: string
+  /** Plural for the search placeholder when adding "s" is wrong, e.g. "seniority levels". */
+  plural?: string
   icon: ComponentType<{ className?: string }>
   options: FacetOption[]
   selected: Set<string>
@@ -60,7 +63,7 @@ export function FacetFilter({
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">
         <Command>
-          <CommandInput placeholder={`Search ${title.toLowerCase()}s…`} />
+          <CommandInput placeholder={`Search ${plural ?? `${title.toLowerCase()}s`}…`} />
           <CommandList className="max-h-80">
             <CommandEmpty>No matches.</CommandEmpty>
             <CommandGroup>
