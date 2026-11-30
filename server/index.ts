@@ -12,7 +12,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, removePerson, restorePerson } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 
@@ -42,6 +42,12 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
   ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {
     if (!restorePerson(id)) throw new HttpError(404, "Not in the recycle bin.")
+  }],
+  // Permanent: deletes their saved details and their rows in the stored guest lists.
+  ["DELETE", /^\/api\/recycle-bin\/([\w-]+)$/, ([id]) => {
+    const purged = purgeRemoved(id)
+    if (!purged) throw new HttpError(404, "Not in the recycle bin.")
+    return purged
   }],
   ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],

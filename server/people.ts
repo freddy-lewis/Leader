@@ -318,6 +318,49 @@ export function restorePerson(removedId: string) {
   return true
 }
 
+/**
+ * Permanently delete someone in the recycle bin: their saved details, their
+ * excluded emails / LinkedIn, and every row for them in the stored guest lists.
+ * This can't be undone. If a guest list that includes them is imported again,
+ * they'll come back as a new person.
+ */
+export function purgeRemoved(removedId: string) {
+  const removed = db.prepare("SELECT name FROM removed_people WHERE id = ?").get(removedId) as { name: string } | undefined
+  if (!removed) return null
+  const keys = new Set(
+    (db.prepare("SELECT key FROM excluded_people WHERE removed_id = ?").all(removedId) as { key: string }[]).map((r) => r.key),
+  )
+
+  // Find their guest rows the same way rebuildPeople() recognises people.
+  const matches: { listId: string; position: number }[] = []
+  for (const list of db.prepare("SELECT id, columns FROM guest_lists").all() as { id: string; columns: string }[]) {
+    const c = detectColumns(JSON.parse(list.columns) as string[])
+    for (const g of db.prepare(`SELECT position, "values" FROM guests WHERE list_id = ?`).all(list.id) as {
+      position: number
+      values: string
+    }[]) {
+      const r = JSON.parse(g.values) as string[]
+      const email = c.email >= 0 ? (r[c.email] ?? "").trim().toLowerCase() : ""
+      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
+      if ((email && keys.has(`e:${email}`)) || (linkedin && keys.has(`l:${linkedin}`))) {
+        matches.push({ listId: list.id, position: g.position })
+      }
+    }
+  }
+
+  tx(() => {
+    const del = db.prepare("DELETE FROM guests WHERE list_id = ? AND position = ?")
+    for (const m of matches) del.run(m.listId, m.position)
+    for (const listId of new Set(matches.map((m) => m.listId))) {
+      db.prepare("UPDATE guest_lists SET row_count = (SELECT COUNT(*) FROM guests WHERE list_id = ?) WHERE id = ?").run(listId, listId)
+    }
+    db.prepare("DELETE FROM excluded_people WHERE removed_id = ?").run(removedId)
+    db.prepare("DELETE FROM removed_people WHERE id = ?").run(removedId)
+  })
+  rebuildPeople()
+  return { name: removed.name, rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
+}
+
 // ---------- Read ----------
 
 export function listPeople() {

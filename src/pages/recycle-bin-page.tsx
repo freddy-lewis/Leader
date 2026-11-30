@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react"
-import { LinkIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { LinkIcon, RotateCcwIcon, Trash2Icon, XCircleIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api } from "@/lib/api"
 import { parseDate } from "@/lib/events"
@@ -21,6 +29,8 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
   const [items, setItems] = useState<Removed[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<Removed | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -32,9 +42,27 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
     }
   }, [])
 
+  async function purge(item: Removed) {
+    setBusy(item.id)
+    setError(null)
+    try {
+      const r = await api<{ name: string; rowsDeleted: number; lists: number }>("DELETE", `/recycle-bin/${item.id}`)
+      setItems((prev) => prev?.filter((i) => i.id !== item.id) ?? prev)
+      setNotice(
+        `${r.name || "That person"} was permanently deleted, including ${r.rowsDeleted} ${r.rowsDeleted === 1 ? "row" : "rows"} in ${r.lists} ${r.lists === 1 ? "guest list" : "guest lists"}.`,
+      )
+      setConfirming(null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   async function restore(item: Removed) {
     setBusy(item.id)
     setError(null)
+    setNotice(null)
     try {
       await api("POST", `/recycle-bin/${item.id}/restore`)
       setItems((prev) => prev?.filter((i) => i.id !== item.id) ?? prev)
@@ -50,12 +78,17 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Recycle bin"
-        description="People you’ve removed from the master list. Their details and guest-list rows are kept, and restoring puts them back with their registrations."
+        description="People you’ve removed from the master list. Their details and guest-list rows are kept until you delete them permanently. Restoring puts them back with their registrations."
       />
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
         </p>
       )}
 
@@ -132,10 +165,22 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
                       {parseDate(item.removedAt.slice(0, 10)).toLocaleDateString(undefined, { dateStyle: "medium" })}
                     </TableCell>
                     <TableCell className="text-right align-top">
-                      <Button variant="outline" size="sm" disabled={busy === item.id} onClick={() => restore(item)}>
-                        <RotateCcwIcon />
-                        {busy === item.id ? "Restoring…" : "Restore"}
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" disabled={busy === item.id} onClick={() => restore(item)}>
+                          <RotateCcwIcon />
+                          Restore
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          disabled={busy === item.id}
+                          onClick={() => setConfirming(item)}
+                        >
+                          <XCircleIcon />
+                          Delete permanently
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 )
@@ -144,6 +189,31 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
           </Table>
         </div>
       )}
+
+      <Dialog open={!!confirming} onOpenChange={(o) => !o && busy === null && setConfirming(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Permanently delete {confirming?.person.name || "this person"}?</DialogTitle>
+            <DialogDescription asChild>
+              <div className="flex flex-col gap-2">
+                <p>
+                  This deletes their saved details and every row for them in your stored guest lists, including rows that
+                  didn’t count as a registration. It can’t be undone.
+                </p>
+                <p>If you import a guest list that includes them again, they’ll come back as a new person.</p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy !== null} onClick={() => setConfirming(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={busy !== null} onClick={() => confirming && purge(confirming)}>
+              {busy ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

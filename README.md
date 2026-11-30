@@ -14,7 +14,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
-  - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them; their guest-list rows are never deleted.
+  - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them, or delete them permanently (which also deletes their rows in the stored guest lists). Until then their guest-list rows are kept.
   - Click a person to see their interests and a timeline of every event they registered for.
 - **Analytics:** registrations per event split into first-time and returning people, how many events people register for, people by seniority, a seniority-by-event highlight table, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation, role and seniority filters apply to every chart, and each chart can be shown as a table.
 - **Table view** of each guest list: sortable columns, search, status filter and counts, show/hide columns, pagination, export of the filtered view
@@ -62,6 +62,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | DELETE | `/api/people/:id` | Move a person to the recycle bin |
 | GET | `/api/recycle-bin` | People in the recycle bin, with their details |
 | POST | `/api/recycle-bin/:id/restore` | Put a person back on the master list |
+| DELETE | `/api/recycle-bin/:id` | Permanently delete a person in the bin, including their guest-list rows |
 | GET | `/api/classifications?kind=role` | Every distinct job title (or `org`) with its group, confidence and people count |
 | POST | `/api/classifications/run` | Classify unclassified values: `{ kind, sample?, rerun? }` |
 | GET | `/api/classifications/run` | Progress of the current run |
