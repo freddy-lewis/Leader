@@ -15,6 +15,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
   - Search matches the start of each word you type, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"; "Harsha" finds "Sri Harsha" but not "Barsha" or "Darshan"). Case, accents and punctuation are ignored, and every email and the LinkedIn handle are searched. Close spellings are shown only when nothing matches exactly.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
+  - Seniority can be set by hand for one person from their panel (e.g. when their job title is misleading). It applies to that person only, survives rebuilds, and is never overwritten by Jev.
   - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them, or delete them permanently (which also deletes their rows in the stored guest lists). Until then their guest-list rows are kept.
   - Click a person to see their interests and a timeline of every event they registered for.
 - **Analytics:** registrations per event split into first-time and returning people, how many events people register for, people by seniority, a seniority-by-event highlight table, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation, role and seniority filters apply to every chart, and each chart can be shown as a table.
@@ -65,6 +66,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | PATCH | `/api/guest-lists/:id` | Link a list to an event: `{ eventId }` (or `null`) |
 | GET | `/api/people` | Master list of people with emails, LinkedIn, registrations, engines and seniority |
 | DELETE | `/api/people/:id` | Move a person to the recycle bin |
+| PATCH | `/api/people/:id` | Set one person's seniority by hand: `{ seniority }` (or `null` for automatic) |
 | GET | `/api/recycle-bin` | People in the recycle bin, with their details |
 | POST | `/api/recycle-bin/:id/restore` | Put a person back on the master list |
 | DELETE | `/api/recycle-bin/:id` | Permanently delete a person in the bin, including their guest-list rows |

@@ -18,6 +18,7 @@ export interface Person {
   role: string
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
+  seniorityManual: boolean // true when seniority was set by hand for this person
   orgType: string | null // organisation grouped the same way
   firstSeenAt: string
   registrations: Registration[] // oldest event first

@@ -134,6 +134,11 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           setSelected(null)
           setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
         }}
+        onSetSeniority={async (p, seniority) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
       />
 
       <ChartCard

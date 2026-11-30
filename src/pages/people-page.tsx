@@ -390,6 +390,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           setSelected(null)
           setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
         }}
+        onSetSeniority={async (p, seniority) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
       />
 
       <div className="flex flex-wrap items-center gap-2">

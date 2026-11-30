@@ -171,6 +171,18 @@ const migrations: string[] = [
   );
   ALTER TABLE excluded_people ADD COLUMN removed_id TEXT REFERENCES removed_people (id) ON DELETE CASCADE;
   `,
+
+  // v8: values set by hand for one person (e.g. their seniority), keyed by the
+  // same identity keys the people rebuild uses so they survive rebuilds.
+  `
+  CREATE TABLE person_overrides (
+    key        TEXT NOT NULL,   -- 'e:<email>' or 'l:<linkedin slug>'
+    field      TEXT NOT NULL,   -- 'seniority'
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (key, field)
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

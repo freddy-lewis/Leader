@@ -12,7 +12,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, setPersonSeniority } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 
@@ -38,6 +38,18 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     const removed = removePerson(id)
     if (!removed) throw new HttpError(404, "Person not found.")
     return removed
+  }],
+  // Per-person seniority set by hand: { seniority: "<group>" } or { seniority: null } for automatic.
+  ["PATCH", /^\/api\/people\/([\w-]+)$/, ([id], body) => {
+    if (!("seniority" in body)) throw new HttpError(400, "Nothing to update.")
+    let person
+    try {
+      person = setPersonSeniority(id, body.seniority)
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message)
+    }
+    if (!person) throw new HttpError(404, "Person not found.")
+    return person
   }],
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
   ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {

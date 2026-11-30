@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { MIN_CONFIDENCE, normalise } from "./classify.ts"
+import { KINDS, MIN_CONFIDENCE, normalise } from "./classify.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -361,6 +361,29 @@ export function purgeRemoved(removedId: string) {
   return { name: removed.name, rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
 }
 
+// ---------- Per-person overrides ----------
+
+/** Set (or clear, with null) a person's seniority by hand. Applies to this person only. */
+export function setPersonSeniority(id: string, value: unknown) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
+  if (!person) return null
+  if (value !== null && !(typeof value === "string" && value in KINDS.role.labels)) {
+    throw new Error(`seniority must be null or one of: ${Object.keys(KINDS.role.labels).join(", ")}`)
+  }
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
+  const keys = [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
+  tx(() => {
+    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = 'seniority'")
+    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, 'seniority', ?, ?)")
+    const now = new Date().toISOString()
+    for (const k of keys) {
+      del.run(k)
+      if (value !== null) ins.run(k, value, now)
+    }
+  })
+  return listPeople().find((p) => p.id === id) ?? null
+}
+
 // ---------- Read ----------
 
 export function listPeople() {
@@ -421,6 +444,20 @@ export function listPeople() {
   }
   const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
 
+  // Seniority set by hand for one person wins over the job-title classification.
+  const overrides = new Map(
+    (db.prepare("SELECT key, value FROM person_overrides WHERE field = 'seniority'").all() as { key: string; value: string }[]).map(
+      (r) => [r.key, r.value],
+    ),
+  )
+  const seniorityOverride = (p: { id: string; linkedin: string }) => {
+    for (const k of [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]) {
+      const v = overrides.get(k)
+      if (v) return v
+    }
+    return null
+  }
+
   return people.map((p) => ({
     id: p.id,
     name: p.name,
@@ -430,7 +467,8 @@ export function listPeople() {
     organisation: p.organisation,
     role: p.role,
     engines: JSON.parse(p.engines) as string[],
-    seniority: groupOf("role", p.role),
+    seniority: seniorityOverride(p) ?? groupOf("role", p.role),
+    seniorityManual: seniorityOverride(p) !== null,
     orgType: groupOf("org", p.organisation),
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],
