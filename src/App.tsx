@@ -53,6 +53,11 @@ export default function App() {
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
             <span className="text-sm font-medium">{TITLES[route]}</span>
+            {import.meta.env.VITE_SANDBOX && (
+              <span className="ml-auto rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                Sandbox copy: changes here don’t affect your real data
+              </span>
+            )}
           </header>
 
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">

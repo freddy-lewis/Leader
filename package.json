@@ -8,6 +8,7 @@
     "dev:api": "node --env-file-if-exists=.env --watch server/index.ts",
     "dev:web": "vite",
     "start": "node --env-file-if-exists=.env server/index.ts",
+    "sandbox": "concurrently -k -n api,web -c magenta,yellow \"LEADER_DB=data/sandbox.db PORT=3002 node server/index.ts\" \"API_PORT=3002 VITE_SANDBOX=1 vite --port 5174 --strictPort --bypass-lock\"",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"

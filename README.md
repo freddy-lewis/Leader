@@ -13,6 +13,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Rows with status invited / declined are not counted as registrations.
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
+  - Search matches each word on its own, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"), ignores case, accents and punctuation, tolerates one typo in longer words, and covers every email and the LinkedIn handle.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
   - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them, or delete them permanently (which also deletes their rows in the stored guest lists). Until then their guest-list rows are kept.
   - Click a person to see their interests and a timeline of every event they registered for.
@@ -42,6 +43,10 @@ Job titles (and, later, organisation names) are grouped by Jev. To turn it on, c
 - Only the job title or organisation text is sent, never names, emails or LinkedIn profiles.
 - Each distinct value is classified once and cached in the `classifications` table. Answers below 0.6 confidence count as "Unclear". A label set by hand is never replaced.
 - Start a run with `POST /api/classifications/run { "kind": "role" }` (add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups). After a kind has been classified once, new values are classified automatically after each import.
+
+### Sandbox
+
+`npm run sandbox` runs a second copy of the app at http://localhost:5174 on `data/sandbox.db` (make it with `sqlite3 data/leader.db ".backup 'data/sandbox.db'"`). It shows a "Sandbox copy" banner and never loads `.env`, so you can try deleting or importing without touching real data.
 
 Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Set `LEADER_DB` to use a different database file.
 
