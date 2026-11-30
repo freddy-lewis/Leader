@@ -9,11 +9,13 @@ import { navigate, useRoute, type Route } from "@/lib/router"
 import { CreateEventPage } from "@/pages/create-event-page"
 import { EventsPage } from "@/pages/events-page"
 import { GuestsPage } from "@/pages/guests-page"
+import { PeoplePage } from "@/pages/people-page"
 
 const TITLES: Record<Route, string> = {
   "/events": "All events",
   "/events/new": "Create event",
   "/guests": "Guest list",
+  "/people": "People",
 }
 
 /** Follow the OS light/dark setting (shadcn themes key off the `.dark` class). */
@@ -62,6 +64,7 @@ export default function App() {
               />
             )}
             {route === "/guests" && <GuestsPage openId={openListId} onOpen={setOpenListId} />}
+            {route === "/people" && <PeoplePage />}
           </div>
         </SidebarInset>
       </SidebarProvider>

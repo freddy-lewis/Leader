@@ -10,6 +10,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
+import { listPeople } from "./people.ts"
 import { dbPath } from "./db.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
@@ -26,6 +27,7 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/guest-lists$/, (_, body) => createGuestList(body)],
   ["GET", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => getGuestList(id)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
+  ["GET", /^\/api\/people$/, () => listPeople()],
 ]
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {

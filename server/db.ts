@@ -47,6 +47,29 @@ const migrations: string[] = [
     PRIMARY KEY (list_id, position)
   );
   `,
+  `
+  -- Master list: one row per unique person across all imported guest lists.
+  -- Identity is the lowercased email, or "name:<lowercased name>" when there's no email.
+  CREATE TABLE people (
+    id            TEXT PRIMARY KEY,
+    identity      TEXT NOT NULL UNIQUE,
+    name          TEXT NOT NULL DEFAULT '',
+    email         TEXT NOT NULL DEFAULT '',
+    organisation  TEXT NOT NULL DEFAULT '',
+    role          TEXT NOT NULL DEFAULT '',
+    first_seen_at TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+  );
+
+  -- Which guest-list rows each person came from.
+  CREATE TABLE person_appearances (
+    person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+    list_id   TEXT NOT NULL REFERENCES guest_lists (id) ON DELETE CASCADE,
+    position  INTEGER NOT NULL,
+    PRIMARY KEY (list_id, position)
+  );
+  CREATE INDEX person_appearances_person ON person_appearances (person_id);
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/guests"
+export type Route = "/events" | "/events/new" | "/guests" | "/people"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/guests"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/guests", "/people"]
 const DEFAULT_ROUTE: Route = "/events"
 
 function read(): Route {
