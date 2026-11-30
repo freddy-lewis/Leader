@@ -1,31 +1,24 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts"
-import { BriefcaseIcon, Building2Icon, TableIcon, XIcon, BarChart3Icon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, ScatterChartIcon, TableIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { AttendanceMatrix } from "@/components/attendance-matrix"
+import { DotPlot, type DotSeries } from "@/components/dot-plot"
 import { FacetFilter } from "@/components/facet-filter"
+import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
 import { PageHeader } from "@/pages/events-page"
 
-const perEventConfig = {
-  firstTime: { label: "First-time", color: "var(--chart-1)" },
-  returning: { label: "Returning", color: "var(--chart-2)" },
-} satisfies ChartConfig
-
-const singleConfig = { people: { label: "People", color: "var(--chart-1)" } } satisfies ChartConfig
+const perEventSeries: DotSeries[] = [
+  { key: "firstTime", label: "First-time", color: "var(--chart-1)" },
+  { key: "returning", label: "Returning", color: "var(--chart-2)" },
+]
+const peopleSeries: DotSeries[] = [{ key: "people", label: "People", color: "var(--chart-1)" }]
 
 const shortDate = (date: string) =>
   parseDate(date).toLocaleDateString(undefined, { month: "short", year: "2-digit" })
@@ -35,6 +28,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
   const [error, setError] = useState<string | null>(null)
   const [orgs, setOrgs] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Person | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -114,35 +108,37 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         <Tile label="Registrations" value={stats.registrations.toLocaleString()} note="one per person per event" />
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Who registered for what</CardTitle>
+          <CardDescription>
+            Every person against every event, oldest on the left. Filter by organisation or role above to compare groups.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AttendanceMatrix people={filtered} events={events} onSelect={setSelected} />
+        </CardContent>
+      </Card>
+      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+
       <ChartCard
         title="Registrations per event"
-        description="Each bar is one dated event, oldest first. Returning people registered for an earlier dated event too. Undated lists (Miscellaneous events) aren’t shown."
+        description="One row per dated event, oldest first. Returning people registered for an earlier dated event too. Undated lists (Miscellaneous events) aren’t shown."
         table={{
           columns: ["Event", "Date", "First-time", "Returning", "Total"],
           rows: stats.perEvent.map((e) => [e.name, e.date!, e.firstTime, e.returning, e.firstTime + e.returning]),
         }}
       >
-        <ChartContainer config={perEventConfig} className="aspect-auto h-80 w-full">
-          <BarChart data={stats.perEvent} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} strokeOpacity={0.5} />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} interval={0} tickMargin={8} fontSize={11} />
-            <YAxis tickLine={false} axisLine={false} width={36} allowDecimals={false} />
-            <ChartTooltip
-              cursor={{ fillOpacity: 0.4 }}
-              content={
-                <ChartTooltipContent
-                  labelFormatter={(_, payload) => {
-                    const e = payload?.[0]?.payload as (typeof stats.perEvent)[number] | undefined
-                    return e ? `${e.name}${e.date ? ` · ${shortDate(e.date)}` : ""}` : ""
-                  }}
-                />
-              }
-            />
-            <ChartLegend content={<ChartLegendContent />} />
-            <Bar isAnimationActive={false} dataKey="firstTime" stackId="a" fill="var(--color-firstTime)" stroke="var(--card)" strokeWidth={2} />
-            <Bar isAnimationActive={false} dataKey="returning" stackId="a" fill="var(--color-returning)" stroke="var(--card)" strokeWidth={2} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartContainer>
+        <DotPlot
+          series={perEventSeries}
+          labelWidth="13rem"
+          rows={stats.perEvent.map((e) => ({
+            id: e.id,
+            label: e.name,
+            sublabel: shortDate(e.date!),
+            values: { firstTime: e.firstTime, returning: e.returning },
+          }))}
+        />
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -151,17 +147,15 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           description="Number of people by how many events they’ve registered for."
           table={{ columns: ["Events", "People"], rows: stats.frequency.map((f) => [f.label, f.people]) }}
         >
-          <ChartContainer config={singleConfig} className="aspect-auto h-64 w-full">
-            <BarChart data={stats.frequency} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} strokeOpacity={0.5} />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
-              <YAxis tickLine={false} axisLine={false} width={40} allowDecimals={false} />
-              <ChartTooltip cursor={{ fillOpacity: 0.4 }} content={<ChartTooltipContent labelFormatter={(l) => `${l} ${l === "1" ? "event" : "events"}`} />} />
-              <Bar isAnimationActive={false} dataKey="people" fill="var(--color-people)" radius={[4, 4, 0, 0]}>
-                <LabelList dataKey="people" position="top" className="fill-muted-foreground" fontSize={11} />
-              </Bar>
-            </BarChart>
-          </ChartContainer>
+          <DotPlot
+            series={peopleSeries}
+            labelWidth="5rem"
+            rows={stats.frequency.map((f) => ({
+              id: f.label,
+              label: `${f.label} ${f.label === "1" ? "event" : "events"}`,
+              values: { people: f.people },
+            }))}
+          />
         </ChartCard>
 
         <TopList title="Top organisations" description="People per organisation (10 largest)." data={stats.topOrgs} />
@@ -220,6 +214,7 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
     registrations,
     perEvent: order
       .map((e) => ({
+        id: e.id,
         name: e.name,
         date: e.date,
         label: shortDate(e.date!),
@@ -267,7 +262,7 @@ function ChartCard({
         <CardDescription>{description}</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
-            {asTable ? <BarChart3Icon /> : <TableIcon />}
+            {asTable ? <ScatterChartIcon /> : <TableIcon />}
             {asTable ? "Chart" : "Table"}
           </Button>
         </CardAction>
@@ -313,24 +308,10 @@ function TopList({ title, description, data }: { title: string; description: str
       {data.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">No data for these filters.</p>
       ) : (
-        <ChartContainer config={singleConfig} className="aspect-auto w-full" style={{ height: Math.max(120, data.length * 30 + 16) }}>
-          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 36, left: 0, bottom: 0 }}>
-            <XAxis type="number" hide allowDecimals={false} />
-            <YAxis
-              type="category"
-              dataKey="label"
-              tickLine={false}
-              axisLine={false}
-              width={160}
-              fontSize={12}
-              tickFormatter={(v: string) => (v.length > 20 ? `${v.slice(0, 19)}…` : v)}
-            />
-            <ChartTooltip cursor={{ fillOpacity: 0.4 }} content={<ChartTooltipContent />} />
-            <Bar isAnimationActive={false} dataKey="people" fill="var(--color-people)" radius={[0, 4, 4, 0]} barSize={18}>
-              <LabelList dataKey="people" position="right" className="fill-muted-foreground" fontSize={11} />
-            </Bar>
-          </BarChart>
-        </ChartContainer>
+        <DotPlot
+          series={peopleSeries}
+          rows={data.map((d) => ({ id: d.label, label: d.label, values: { people: d.people } }))}
+        />
       )}
     </ChartCard>
   )
