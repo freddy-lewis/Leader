@@ -16,6 +16,7 @@ import {
   CalendarDaysIcon,
   ChevronLeftIcon,
   DatabaseIcon,
+  GaugeIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   DownloadIcon,
@@ -49,8 +50,9 @@ import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type FacetOption, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
+import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
 import { PageHeader } from "@/pages/events-page"
 
@@ -124,6 +126,18 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
     },
   },
   {
+    id: "seniority",
+    header: "Seniority",
+    accessorFn: (p) => p.seniority ?? "",
+    sortingFn: (a, b) => textSort(a.original.seniority ?? "", b.original.seniority ?? ""),
+    cell: ({ row: { original: p } }) =>
+      p.seniority ? (
+        <span className={cn("whitespace-nowrap", p.seniority === "Unclear" && "text-muted-foreground")}>{p.seniority}</span>
+      ) : (
+        <Empty />
+      ),
+  },
+  {
     id: "events",
     header: "Events",
     accessorFn: (p) => eventCount(p),
@@ -175,6 +189,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [eventIds, setEventIds] = useState<Set<string>>(new Set())
   const [topicKeys, setTopicKeys] = useState<Set<string>>(new Set())
   const [engines, setEngines] = useState<Set<string>>(new Set())
+  const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
+  const [orgTypes, setOrgTypes] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
@@ -199,7 +215,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions } = useMemo(() => {
+  const { filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matchesQuery = (p: Person) =>
       !q || [p.name, p.email, p.organisation, p.role].some((v) => v.toLowerCase().includes(q))
@@ -211,7 +227,17 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     const inEngines = (p: Person) => !engines.size || p.engines.some((e) => engines.has(e))
 
     // Each facet's counts apply every filter except its own.
-    const filters = { org: inOrgs, role: inRoles, event: inEvents, topic: inTopics, engine: inEngines }
+    const inSeniority = (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED)
+    const inOrgTypes = (p: Person) => !orgTypes.size || orgTypes.has(p.orgType ?? NOT_SPECIFIED)
+    const filters = {
+      org: inOrgs,
+      role: inRoles,
+      event: inEvents,
+      topic: inTopics,
+      engine: inEngines,
+      seniority: inSeniority,
+      orgType: inOrgTypes,
+    }
     const except = (skip: keyof typeof filters) => (p: Person) =>
       Object.entries(filters).every(([k, f]) => k === skip || f(p))
 
@@ -238,8 +264,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       eventOptions,
       topicOptions: countValues(searched.filter(except("topic")), topicsOf),
       engineOptions: countValues(searched.filter(except("engine")), (p) => p.engines),
+      seniorityOptions: groupFacet(searched.filter(except("seniority")), "seniority"),
+      orgTypeOptions: groupFacet(searched.filter(except("orgType")), "orgType"),
     }
-  }, [all, query, orgs, roles, eventIds, topicKeys, engines, events, topicsById])
+  }, [all, query, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, events, topicsById])
+  const hasOrgTypes = useMemo(() => all.some((p) => p.orgType), [all])
 
   const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
   const allRoles = useMemo(() => buildFacet(all, "role"), [all])
@@ -271,9 +300,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.registrations.map((r) => r.eventName ?? r.fileName).join("; "),
       (topicsById.get(p.id) ?? []).map((t) => t.topic).join("; "),
       p.engines.join("; "),
+      p.seniority ?? "",
+      p.orgType ?? "",
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "seniority", "org_type"],
       rows,
     )
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }))
@@ -322,7 +353,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     )
   }
 
-  const facetsOn = orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0
+  const facetsOn =
+    orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0 || seniorities.size > 0 || orgTypes.size > 0
   const filtering = query.trim() !== "" || facetsOn
   const count = (opts: FacetOption[]) => opts.filter((o) => o.key !== NOT_SPECIFIED).length
   const { pageIndex, pageSize } = table.getState().pagination
@@ -354,6 +386,10 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </div>
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
+        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
+        {hasOrgTypes && (
+          <FacetFilter title="Org type" icon={Building2Icon} options={orgTypeOptions} selected={orgTypes} onChange={setOrgTypes} />
+        )}
         <FacetFilter title="Event" icon={CalendarDaysIcon} options={eventOptions} selected={eventIds} onChange={setEventIds} />
         <FacetFilter title="Topic" icon={TagsIcon} options={topicOptions} selected={topicKeys} onChange={setTopicKeys} />
         <FacetFilter title="Engine" icon={DatabaseIcon} options={engineOptions} selected={engines} onChange={setEngines} />
@@ -368,6 +404,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               setEventIds(new Set())
               setTopicKeys(new Set())
               setEngines(new Set())
+              setSeniorities(new Set())
+              setOrgTypes(new Set())
             }}
           >
             Reset
@@ -397,11 +435,17 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           {[...engines].map((k) => (
             <Chip key={`g:${k}`} kind="Engine" label={k} onRemove={() => setEngines(without(engines, k))} />
           ))}
+          {[...seniorities].map((k) => (
+            <Chip key={`s:${k}`} kind="Seniority" label={labelOf(seniorityOptions, k)} onRemove={() => setSeniorities(without(seniorities, k))} />
+          ))}
+          {[...orgTypes].map((k) => (
+            <Chip key={`ot:${k}`} kind="Org type" label={labelOf(orgTypeOptions, k)} onRemove={() => setOrgTypes(without(orgTypes, k))} />
+          ))}
         </div>
       )}
 
       <div className="max-h-[calc(100vh-24rem)] min-h-64 overflow-auto rounded-xl border bg-card">
-        <Table className="min-w-[900px]">
+        <Table className="min-w-[1040px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id} className="hover:bg-transparent">

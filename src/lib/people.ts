@@ -17,6 +17,8 @@ export interface Person {
   organisation: string
   role: string
   engines: string[] // engines / warehouses they said they use on registration forms
+  seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
+  orgType: string | null // organisation grouped the same way
   firstSeenAt: string
   registrations: Registration[] // oldest event first
 }
@@ -63,4 +65,31 @@ export function buildFacet(people: Person[], field: "organisation" | "role"): Fa
     .sort((a, b) =>
       a.key === NOT_SPECIFIED ? 1 : b.key === NOT_SPECIFIED ? -1 : b.count - a.count || a.label.localeCompare(b.label),
     )
+}
+
+/** Display order for classified groups (least to most senior, then other kinds of work). */
+export const SENIORITY_ORDER = [
+  "Student",
+  "Engineer",
+  "Senior/Lead engineer",
+  "Manager",
+  "Executive/Founder",
+  "Product/DevRel",
+  "Non-technical",
+  "Unclear",
+]
+export const ORG_TYPE_ORDER = ["College/University", "Startup", "Large company", "IT services", "Unclear"]
+
+/** Counts for a classified field, in its fixed order; people without a value are "Not specified". */
+export function groupFacet(people: Person[], field: "seniority" | "orgType"): FacetOption[] {
+  const order = field === "seniority" ? SENIORITY_ORDER : ORG_TYPE_ORDER
+  const counts = new Map<string, number>()
+  for (const p of people) {
+    const k = p[field] ?? NOT_SPECIFIED
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
+  const rank = (k: string) => (k === NOT_SPECIFIED ? 999 : order.includes(k) ? order.indexOf(k) : 500)
+  return [...counts.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([key, count]) => ({ key, count, label: key === NOT_SPECIFIED ? "Not specified" : key }))
 }

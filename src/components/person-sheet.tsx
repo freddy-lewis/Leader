@@ -43,6 +43,11 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
         <SheetDescription className="flex flex-col gap-1">
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {p.seniority && p.seniority !== "Unclear" && (
+                <Badge variant="secondary" className="font-normal" title="Grouped from their job title">
+                  {p.seniority}
+                </Badge>
+              )}
               {p.role && (
                 <span className="flex items-center gap-1">
                   <BriefcaseIcon className="size-3.5" />

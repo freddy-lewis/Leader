@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { BriefcaseIcon, Building2Icon, ScatterChartIcon, TableIcon, XIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, GaugeIcon, ScatterChartIcon, TableIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,7 +10,8 @@ import { FacetFilter } from "@/components/facet-filter"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { parseDate, type LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, SENIORITY_ORDER, buildFacet, eventCount, facetKey, groupFacet, type Person } from "@/lib/people"
+import { cn } from "@/lib/utils"
 import { href } from "@/lib/router"
 import { personTopics } from "@/lib/topics"
 import { PageHeader } from "@/pages/events-page"
@@ -29,6 +30,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
   const [error, setError] = useState<string | null>(null)
   const [orgs, setOrgs] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Set<string>>(new Set())
+  const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
 
   useEffect(() => {
@@ -42,16 +44,18 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
   }, [])
 
   const all = useMemo(() => people ?? [], [people])
-  const { filtered, orgOptions, roleOptions } = useMemo(() => {
+  const { filtered, orgOptions, roleOptions, seniorityOptions } = useMemo(() => {
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
     const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
+    const inSeniority = (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED)
     return {
-      filtered: all.filter((p) => inOrgs(p) && inRoles(p)),
-      orgOptions: buildFacet(all.filter(inRoles), "organisation"),
-      roleOptions: buildFacet(all.filter(inOrgs), "role"),
+      filtered: all.filter((p) => inOrgs(p) && inRoles(p) && inSeniority(p)),
+      orgOptions: buildFacet(all.filter((p) => inRoles(p) && inSeniority(p)), "organisation"),
+      roleOptions: buildFacet(all.filter((p) => inOrgs(p) && inSeniority(p)), "role"),
+      seniorityOptions: groupFacet(all.filter((p) => inOrgs(p) && inRoles(p)), "seniority"),
     }
-  }, [all, orgs, roles])
-  const filtering = orgs.size > 0 || roles.size > 0
+  }, [all, orgs, roles, seniorities])
+  const filtering = orgs.size > 0 || roles.size > 0 || seniorities.size > 0
 
   const stats = useMemo(() => computeStats(filtered, events), [filtered, events])
 
@@ -85,8 +89,9 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="flex flex-wrap items-center gap-2">
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
+        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {filtering && (
-          <Button variant="ghost" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()) }}>
+          <Button variant="ghost" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()); setSeniorities(new Set()) }}>
             Reset
             <XIcon />
           </Button>
@@ -147,23 +152,23 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <TopList
-          title="Interest by topic"
-          dimension="Topic"
-          description="People who registered for at least one event covering each topic. Tag events on the Events page."
-          data={stats.topics}
-          empty="No event has topics yet."
-        />
-        <TopList
-          title="Engines people use"
-          dimension="Engine"
-          description="What people said they work with on registration forms."
-          data={stats.engines}
-          empty="No guest list asked about engines."
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          title="People by seniority"
+          description="Job titles grouped by Jev. People who gave no job title aren’t counted."
+          table={{ columns: ["Seniority", "People"], rows: stats.seniority.map((d) => [d.label, d.people]) }}
+        >
+          {stats.seniority.length ? (
+            <DotPlot
+              series={peopleSeries}
+              dimension="Seniority"
+              measure="People"
+              labelWidth="9.5rem"
+              rows={stats.seniority.map((d) => ({ id: d.label, label: d.label, values: { people: d.people } }))}
+            />
+          ) : (
+            <p className="py-10 text-center text-sm text-muted-foreground">No job titles have been classified yet.</p>
+          )}
+        </ChartCard>
         <ChartCard
           title="How many events people register for"
           description="Number of people by how many events they’ve registered for."
@@ -182,11 +187,33 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           />
         </ChartCard>
 
-        <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest)." data={stats.topOrgs} />
+      </div>
+
+      <SeniorityByEvent rows={stats.seniorityByEvent} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TopList
+          title="Interest by topic"
+          dimension="Topic"
+          description="People who registered for at least one event covering each topic. Tag events on the Events page."
+          data={stats.topics}
+          empty="No event has topics yet."
+        />
+        <TopList
+          title="Engines people use"
+          dimension="Engine"
+          description="What people said they work with on registration forms."
+          data={stats.engines}
+          empty="No guest list asked about engines."
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest)." data={stats.topOrgs} />
         <TopList title="Top roles" dimension="Role" description="People per job title (10 largest)." data={stats.topRoles} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <TopList
           title="Most loyal organisations"
           dimension="Organisation"
@@ -241,7 +268,30 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
   }
   const eventsById = new Map(events.map((e) => [e.id, e]))
 
+  // Seniority: fixed order, "Unclear" last; people without a job title are left out.
+  const seniorityCounts = new Map<string, number>()
+  for (const p of people) if (p.seniority) seniorityCounts.set(p.seniority, (seniorityCounts.get(p.seniority) ?? 0) + 1)
+  const seniority = SENIORITY_ORDER.filter((s) => seniorityCounts.has(s)).map((label) => ({ label, people: seniorityCounts.get(label)! }))
+
+  // Share of each event's classified registrants (excluding "Unclear") in each group.
+  const seniorityByEvent = [...events]
+    .filter((e) => e.registrantCount > 0)
+    .sort((a, b) => (a.date ?? "0000").localeCompare(b.date ?? "0000"))
+    .map((e) => {
+      const counts = new Map<string, number>()
+      let classified = 0
+      for (const p of people) {
+        if (!p.seniority || p.seniority === "Unclear" || !p.registrations.some((r) => r.eventId === e.id)) continue
+        counts.set(p.seniority, (counts.get(p.seniority) ?? 0) + 1)
+        classified++
+      }
+      return { id: e.id, name: e.name, date: e.date, classified, counts }
+    })
+    .filter((e) => e.classified > 0)
+
   return {
+    seniority,
+    seniorityByEvent,
     topics: tally((p) => personTopics(p, eventsById).map((t) => t.topic)),
     engines: tally((p) => p.engines),
     people: people.length,
@@ -365,5 +415,97 @@ function TopList({
         />
       )}
     </ChartCard>
+  )
+}
+
+const SENIORITY_COLUMNS = SENIORITY_ORDER.filter((s) => s !== "Unclear")
+
+/**
+ * Highlight table (Tableau style): one row per event, one column per seniority
+ * group, each cell shaded by that group's share of the event's people.
+ */
+function SeniorityByEvent({
+  rows,
+}: {
+  rows: { id: string; name: string; date: string | null; classified: number; counts: Map<string, number> }[]
+}) {
+  const [hover, setHover] = useState<{ row: string; col: string } | null>(null)
+  const pctOf = (r: (typeof rows)[number], s: string) => (r.classified ? ((r.counts.get(s) ?? 0) / r.classified) * 100 : 0)
+  const max = Math.max(1, ...rows.flatMap((r) => SENIORITY_COLUMNS.map((s) => pctOf(r, s))))
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Seniority by event</CardTitle>
+        <CardDescription>
+          Share of each event’s people in each group, among those with a classified job title. Darker means a larger share.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">No job titles have been classified yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-separate border-spacing-0 text-xs" onMouseLeave={() => setHover(null)}>
+              <thead>
+                <tr>
+                  <th className="border-r border-b border-foreground/25 px-2 py-1 text-left font-semibold">Event</th>
+                  {SENIORITY_COLUMNS.map((s) => (
+                    <th
+                      key={s}
+                      scope="col"
+                      className={cn(
+                        "border-b border-foreground/25 px-1 py-1 text-center align-bottom font-semibold",
+                        hover?.col === s && "text-primary",
+                      )}
+                    >
+                      {s}
+                    </th>
+                  ))}
+                  <th className="border-b border-l border-foreground/25 px-2 py-1 text-right font-semibold">People</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <th
+                      scope="row"
+                      className="max-w-52 truncate border-r border-foreground/25 px-2 py-1 text-left font-normal"
+                      title={r.name}
+                    >
+                      {r.name}
+                      <span className="ml-1.5 text-muted-foreground">
+                        {r.date ? parseDate(r.date).toLocaleDateString(undefined, { month: "short", year: "2-digit" }) : "Misc."}
+                      </span>
+                    </th>
+                    {SENIORITY_COLUMNS.map((s) => {
+                      const pct = pctOf(r, s)
+                      const strength = pct / max
+                      return (
+                        <td
+                          key={s}
+                          className="border border-card px-1 py-1 text-center tabular-nums"
+                          style={{
+                            background: `color-mix(in oklab, var(--chart-1) ${Math.round(strength * 85)}%, transparent)`,
+                            color: strength > 0.55 ? "white" : undefined,
+                          }}
+                          title={`${r.name} · ${s}: ${(r.counts.get(s) ?? 0).toLocaleString()} of ${r.classified.toLocaleString()} (${pct.toFixed(0)}%)`}
+                          onMouseEnter={() => setHover({ row: r.id, col: s })}
+                        >
+                          {pct >= 0.5 ? `${pct.toFixed(0)}%` : "–"}
+                        </td>
+                      )
+                    })}
+                    <td className="border-l border-foreground/25 px-2 py-1 text-right text-muted-foreground tabular-nums">
+                      {r.classified.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

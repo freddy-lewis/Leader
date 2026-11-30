@@ -13,13 +13,14 @@ import {
   listGuestLists,
 } from "./api.ts"
 import { listPeople } from "./people.ts"
+import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
 const HOST = "127.0.0.1" // local only: the database holds guests' personal details
 const MAX_BODY = 25 * 1024 * 1024
 
-type Handler = (params: string[], body: Record<string, unknown>) => unknown
+type Handler = (params: string[], body: Record<string, unknown>, query: URLSearchParams) => unknown
 
 const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/events$/, () => listEvents()],
@@ -32,6 +33,10 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/guest-lists\/([\w-]+)$/, ([id], body) => updateGuestList(id, body)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
   ["GET", /^\/api\/people$/, () => listPeople()],
+  ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
+  ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
+  ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],
+  ["GET", /^\/api\/classifications\/run$/, () => runStatus() ?? { running: false }],
 ]
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -71,7 +76,7 @@ const server = createServer(async (req, res) => {
 
     const params = route[1].exec(url.pathname)!.slice(1)
     const body = method === "POST" || method === "PATCH" ? await readJson(req) : {}
-    const result = route[2](params, body)
+    const result = await route[2](params, body, url.searchParams)
     send(res, result === undefined ? 204 : method === "POST" ? 201 : 200, result)
   } catch (err) {
     if (err instanceof HttpError) return send(res, err.status, { error: err.message })
