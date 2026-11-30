@@ -66,7 +66,7 @@ function PersonDetail({
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {!onSetSeniority && p.seniority && p.seniority !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Grouped from their job title">
+                <Badge variant="secondary" className="font-normal" title="Grouped by Jev from their registration answers">
                   {p.seniority}
                 </Badge>
               )}
@@ -378,7 +378,7 @@ function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Perso
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={AUTO}>
-              {p.seniorityManual ? "Automatic (from job title)" : `${p.seniority ?? "Not classified"} (from job title)`}
+              {p.seniorityManual ? "Automatic" : `${p.seniority ?? "Not specified"} (automatic)`}
             </SelectItem>
             {SENIORITY_ORDER.map((s) => (
               <SelectItem key={s} value={s}>

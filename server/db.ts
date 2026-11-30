@@ -183,6 +183,13 @@ const migrations: string[] = [
     PRIMARY KEY (key, field)
   );
   `,
+
+  // v9: extra registration-form answers per person (years in data, role area),
+  // used as context when classifying seniority.
+  `
+  ALTER TABLE people ADD COLUMN experience TEXT NOT NULL DEFAULT '';
+  ALTER TABLE people ADD COLUMN role_area TEXT NOT NULL DEFAULT '';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

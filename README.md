@@ -39,11 +39,13 @@ This starts the API on port 3001 and the web app on http://localhost:5173 (Vite 
 
 ### Seniority classification (optional)
 
-Job titles (and, later, organisation names) are grouped by Jev. To turn it on, copy `.env.example` to `.env`, add your TypeSafe key as `TYPESAFE_API_KEY`, and restart. `.env` is git-ignored.
+Seniority is set by [Jev](https://typesafe.ai). To turn it on, copy `.env.example` to `.env`, add your TypeSafe key as `TYPESAFE_API_KEY`, and restart. `.env` is git-ignored.
 
-- Only the job title or organisation text is sent, never names, emails or LinkedIn profiles.
-- Each distinct value is classified once and cached in the `classifications` table. Answers below 0.6 confidence count as "Unclear". A label set by hand is never replaced.
-- Start a run with `POST /api/classifications/run { "kind": "role" }` (add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups). After a kind has been classified once, new values are classified automatically after each import.
+- Each person is classified from their job title, years in data, organisation and role area together (`kind: "person"`). Their name, email and LinkedIn are never sent.
+- Job titles are also classified on their own (`kind: "role"`) as a fallback. The whole-person answer is used when Jev is confident and places them in a real group; otherwise the title-only answer is used. People with no job title need a very confident answer, and otherwise stay "Not specified".
+- A value set by hand for one person always wins.
+- Answers are cached in the `classifications` table, so each distinct value or set of answers is sent once. Answers below 0.6 confidence count as "Unclear".
+- Start a run with `POST /api/classifications/run { "kind": "person" }` (or `"role"`). Add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups. Once a kind has been run, new people are classified automatically after each import.
 
 ### Sandbox
 

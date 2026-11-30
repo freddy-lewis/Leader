@@ -18,24 +18,35 @@ export const MODEL = "jev-1.13.0" // pinned so results don't shift when Jev upda
 /** Below this confidence a label is shown as "Unclear". */
 export const MIN_CONFIDENCE = 0.6
 
+const SENIORITY_LABELS = {
+  Student: "A student, intern, trainee, fresher or recent graduate.",
+  Engineer:
+    "An individual contributor who is not senior: engineer, developer, SDE 1/2, analyst, data scientist, consultant, executive or associate.",
+  "Senior/Lead engineer":
+    "A senior, staff, principal or lead engineer, senior consultant, architect or tech lead who does not manage people.",
+  Manager: "Manages people or a team: engineering manager (EM), senior manager, head of a team, director.",
+  "Executive/Founder": "Founder, co-founder, CEO, CTO, CIO, VP, managing director or another company leader.",
+  "Product/DevRel": "Product manager, product owner, developer advocate, developer relations or technical evangelist.",
+  "Non-technical": "Sales, marketing, go-to-market, HR, recruiting, operations, finance, community or creative work.",
+  Unclear: "Not enough information to place them: the title is vague or missing, or not a job title.",
+}
+
 export const KINDS = {
   role: {
     field: "role",
     question:
       "Which group best describes this job title's seniority and type of work? Titles may use Indian conventions: " +
       "'Executive' or 'Associate' is usually a junior role, 'Fresher' is a recent graduate.",
-    labels: {
-      Student: "A student, intern, trainee, fresher or recent graduate.",
-      Engineer:
-        "An individual contributor who is not senior: engineer, developer, SDE 1/2, analyst, data scientist, consultant, executive or associate.",
-      "Senior/Lead engineer":
-        "A senior, staff, principal or lead engineer, senior consultant, architect or tech lead who does not manage people.",
-      Manager: "Manages people or a team: engineering manager (EM), senior manager, head of a team, director.",
-      "Executive/Founder": "Founder, co-founder, CEO, CTO, CIO, VP, managing director or another company leader.",
-      "Product/DevRel": "Product manager, product owner, developer advocate, developer relations or technical evangelist.",
-      "Non-technical": "Sales, marketing, go-to-market, HR, recruiting, operations, finance, community or creative work.",
-      Unclear: "The title is too vague to place, or is not a job title.",
-    },
+    labels: SENIORITY_LABELS,
+  },
+  person: {
+    field: "",
+    question:
+      "Based on what this person wrote on event registration forms, which group best describes their seniority and type of work? " +
+      "Use every field: the job title, how long they have worked in data, their organisation and their role area. " +
+      "Titles may use Indian conventions: 'Executive' or 'Associate' is usually a junior role, 'Fresher' is a recent graduate. " +
+      "An organisation of 'Student' or a college means a student. Many years in data with a plain 'Engineer' title suggests a senior engineer.",
+    labels: SENIORITY_LABELS,
   },
   org: {
     field: "organisation",
@@ -53,13 +64,36 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS
 
 export function parseKind(v: unknown): Kind {
-  if (v === "role" || v === "org") return v
-  throw new HttpError(400, "kind must be 'role' or 'org'.")
+  if (v === "role" || v === "org" || v === "person") return v
+  throw new HttpError(400, "kind must be 'role', 'person' or 'org'.")
 }
 
 /** Same grouping the People filters use: case, spacing and trailing punctuation ignored. */
 export const normalise = (v: string) =>
   v.toLowerCase().replace(/\s+/g, " ").replace(/[.,;:]+$/, "").trim()
+
+export interface ProfileRow {
+  role: string
+  organisation: string
+  experience: string
+  role_area: string
+}
+
+/**
+ * What Jev sees when classifying one person: only these answers, never their
+ * name, email or LinkedIn. Null when there's nothing that speaks to seniority.
+ */
+export function personState(p: ProfileRow): { input: string; state: Record<string, string> } | null {
+  const state: Record<string, string> = {}
+  if (p.role) state.job_title = p.role
+  if (p.experience) state.years_working_in_data = p.experience
+  if (p.role_area) state.role_area = p.role_area
+  if (!Object.keys(state).length) return null
+  if (p.organisation) state.organisation = p.organisation
+  // Cache key: the same answers (ignoring case and spacing) are classified once.
+  const input = JSON.stringify(Object.fromEntries(Object.entries(state).sort().map(([k, v]) => [k, normalise(v)])))
+  return { input, state }
+}
 
 let client: TypeSafeClient | null = null
 function getClient() {
@@ -72,12 +106,28 @@ function getClient() {
 
 /** Distinct normalised values of a kind across all people, with how many people have each. */
 function distinctValues(kind: Kind) {
+  if (kind === "person") {
+    const counts = new Map<string, { input: string; example: string; state: Record<string, string>; people: number }>()
+    for (const p of db.prepare("SELECT role, organisation, experience, role_area FROM people").all() as unknown as ProfileRow[]) {
+      const ps = personState(p)
+      if (!ps) continue
+      const c = counts.get(ps.input) ?? { input: ps.input, example: Object.values(ps.state).join(" · "), state: ps.state, people: 0 }
+      c.people++
+      counts.set(ps.input, c)
+    }
+    return [...counts.values()]
+  }
   const field = KINDS[kind].field
-  const counts = new Map<string, { input: string; example: string; people: number }>()
+  const counts = new Map<string, { input: string; example: string; state: Record<string, string>; people: number }>()
   for (const { value } of db.prepare(`SELECT ${field} AS value FROM people WHERE ${field} != ''`).all() as { value: string }[]) {
     const input = normalise(value)
     if (!input) continue
-    const c = counts.get(input) ?? { input, example: value.trim(), people: 0 }
+    const c = counts.get(input) ?? {
+      input,
+      example: value.trim(),
+      state: kind === "role" ? { job_title: value.trim() } : { organisation: value.trim() },
+      people: 0,
+    }
     c.people++
     counts.set(input, c)
   }
@@ -132,11 +182,11 @@ export function startRun(body: Record<string, unknown>) {
      WHERE classifications.source != 'manual'`,
   )
 
-  const classifyOne = async (v: { input: string; example: string }) => {
+  const classifyOne = async (v: { input: string; state: Record<string, string> }) => {
     try {
       const { answers, model } = await api.systemOne({
-        // Only the value itself leaves this computer.
-        state: kind === "role" ? { job_title: v.example } : { organisation: v.example },
+        // Only these answers leave this computer: never names, emails or LinkedIn.
+        state: v.state,
         questions: { group: choice(question, labels) },
       })
       save.run(kind, v.input, answers.group.choice, answers.group.confidence, model, new Date().toISOString())

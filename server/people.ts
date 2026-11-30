@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { KINDS, MIN_CONFIDENCE, normalise } from "./classify.ts"
+import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -58,6 +58,8 @@ interface ColumnMap {
   linkedin: number
   status: number
   engines: number
+  experience: number
+  roleArea: number
 }
 
 /** Work out which columns hold which fields from the header names. */
@@ -75,10 +77,13 @@ export function detectColumns(header: string[]): ColumnMap {
     lastName: find(/^last[ _-]?name$/i, /^surname$/i, /^family[ _-]?name$/i),
     email: find(/^e-?mail( address| id)?$/i, /e-?mail/i),
     organisation: find(/compan(y|ies)(?!.*(website|linkedin|description))/i, /organi[sz]ation/i, /employer/i, /^org$/i, /institution|college|university/i),
-    role: find(/job[ _-]?title/i, /designation/i, /\brole\b/i, /position/i, /occupation/i, /^title$/i),
+    // "Which best describes your role?" is a role area (e.g. "Data Engineering"), not a job title.
+    role: find(/job[ _-]?title/i, /designation/i, /^(?!.*best describes).*\brole\b/i, /position/i, /occupation/i, /^title$/i),
     linkedin: find(/^(what is your )?linked\s*in( profile| url)?\??$/i, /linked\s*in(?!.*compan)/i),
     status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
     engines: find(/engines?\b/i, /warehouses?\b/i),
+    experience: find(/how long.*(working|data)/i, /\byoe\b/i, /years? of experience/i, /\bexperience\b/i),
+    roleArea: find(/best describes your role/i, /role (area|category|type)/i),
   }
 }
 
@@ -114,6 +119,8 @@ interface Entry {
   role: string
   status: string
   engines: string[]
+  experience: string
+  roleArea: string
 }
 
 // Engine answers that say nothing about a specific engine.
@@ -177,6 +184,8 @@ export function rebuildPeople() {
         role: at(c.role),
         status,
         engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
+        experience: at(c.experience),
+        roleArea: at(c.roleArea),
       })
     }
   }
@@ -200,7 +209,7 @@ export function rebuildPeople() {
   const usedIds = new Set<string>()
   const now = new Date().toISOString()
 
-  const lastNonEmpty = (group: Entry[], field: "name" | "email" | "linkedin" | "organisation" | "role") => {
+  const lastNonEmpty = (group: Entry[], field: "name" | "email" | "linkedin" | "organisation" | "role" | "experience" | "roleArea") => {
     for (let i = group.length - 1; i >= 0; i--) if (group[i][field]) return group[i][field]
     return ""
   }
@@ -218,7 +227,7 @@ export function rebuildPeople() {
   tx(() => {
     db.exec("DELETE FROM registrations; DELETE FROM person_emails; DELETE FROM people;")
     const insertPerson = db.prepare(
-      "INSERT INTO people (id, name, email, linkedin, organisation, role, engines, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO people (id, name, email, linkedin, organisation, role, engines, experience, role_area, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
@@ -243,6 +252,8 @@ export function rebuildPeople() {
         lastNonEmpty(group, "organisation"),
         lastNonEmpty(group, "role"),
         JSON.stringify(engines(group)),
+        lastNonEmpty(group, "experience"),
+        lastNonEmpty(group, "roleArea"),
         oldFirstSeen.get(id) ?? now,
       )
       for (const email of emails) insertEmail.run(email, id)
@@ -388,8 +399,21 @@ export function setPersonSeniority(id: string, value: unknown) {
 
 export function listPeople() {
   const people = db
-    .prepare("SELECT id, name, email, linkedin, organisation, role, engines, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
-    .all() as { id: string; name: string; email: string; linkedin: string; organisation: string; role: string; engines: string; first_seen_at: string }[]
+    .prepare(
+      "SELECT id, name, email, linkedin, organisation, role, engines, experience, role_area, first_seen_at FROM people ORDER BY name COLLATE NOCASE",
+    )
+    .all() as {
+    id: string
+    name: string
+    email: string
+    linkedin: string
+    organisation: string
+    role: string
+    engines: string
+    experience: string
+    role_area: string
+    first_seen_at: string
+  }[]
 
   const emails = db.prepare("SELECT email, person_id FROM person_emails ORDER BY email").all() as { email: string; person_id: string }[]
   const regs = db
@@ -432,15 +456,17 @@ export function listPeople() {
   }
 
   // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
-  const groups = { role: new Map<string, string>(), org: new Map<string, string>() }
+  const groups = { role: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
+  const personAnswers = new Map<string, { label: string; confidence: number }>()
   for (const c of db.prepare("SELECT kind, input, label, confidence, source FROM classifications").all() as {
-    kind: "role" | "org"
+    kind: "role" | "org" | "person"
     input: string
     label: string
     confidence: number | null
     source: string
   }[]) {
-    groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
+    if (c.kind === "person") personAnswers.set(c.input, { label: c.label, confidence: c.source === "manual" ? 1 : (c.confidence ?? 0) })
+    else groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
   }
   const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
 
@@ -458,6 +484,21 @@ export function listPeople() {
     return null
   }
 
+  /**
+   * Automatic seniority. The whole-person answer (title + years in data +
+   * organisation + role area) wins when Jev is confident and places them in a
+   * real group; otherwise the job-title-only answer is used. People with no job
+   * title need a very confident whole-person answer, and stay "Not specified"
+   * rather than "Unclear" when there isn't one.
+   */
+  const autoSeniority = (p: (typeof people)[number]) => {
+    const whole = personAnswers.get(personState(p)?.input ?? "")
+    const fromTitle = groupOf("role", p.role)
+    const placed = whole && whole.label !== "Unclear"
+    if (placed && whole.confidence >= (p.role ? MIN_CONFIDENCE : 0.8)) return whole.label
+    return fromTitle
+  }
+
   return people.map((p) => ({
     id: p.id,
     name: p.name,
@@ -467,7 +508,9 @@ export function listPeople() {
     organisation: p.organisation,
     role: p.role,
     engines: JSON.parse(p.engines) as string[],
-    seniority: seniorityOverride(p) ?? groupOf("role", p.role),
+    experience: p.experience,
+    roleArea: p.role_area,
+    seniority: seniorityOverride(p) ?? autoSeniority(p),
     seniorityManual: seniorityOverride(p) !== null,
     orgType: groupOf("org", p.organisation),
     firstSeenAt: p.first_seen_at,

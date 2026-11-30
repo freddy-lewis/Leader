@@ -168,7 +168,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="People by seniority"
-          description="Job titles grouped by Jev. People who gave no job title aren’t counted."
+          description="Grouped by Jev from job title, years in data, organisation and role area. People with none of these aren’t counted."
           table={{ columns: ["Seniority", "People"], rows: stats.seniority.map((d) => [d.label, d.people]) }}
         >
           {stats.seniority.length ? (
