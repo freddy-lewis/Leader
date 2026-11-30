@@ -148,6 +148,29 @@ const migrations: string[] = [
     PRIMARY KEY (kind, input)
   );
   `,
+
+  // v6: people removed from the master list (e.g. organisers). Keys are the
+  // same identity keys rebuildPeople uses ('e:<email>', 'l:<linkedin slug>'),
+  // so they stay out on every rebuild and re-import. Guest rows are untouched.
+  `
+  CREATE TABLE excluded_people (
+    key         TEXT PRIMARY KEY,
+    name        TEXT NOT NULL DEFAULT '',
+    excluded_at TEXT NOT NULL
+  );
+  `,
+
+  // v7: recycle bin. Removing a person saves a snapshot of their details here,
+  // and links their excluded identity keys to it so restoring brings them back.
+  `
+  CREATE TABLE removed_people (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL DEFAULT '',
+    snapshot   TEXT NOT NULL,           -- the person as listed when removed (JSON)
+    removed_at TEXT NOT NULL
+  );
+  ALTER TABLE excluded_people ADD COLUMN removed_id TEXT REFERENCES removed_people (id) ON DELETE CASCADE;
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

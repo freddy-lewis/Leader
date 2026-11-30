@@ -12,7 +12,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople } from "./people.ts"
+import { listPeople, listRemoved, removePerson, restorePerson } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 
@@ -33,6 +33,16 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/guest-lists\/([\w-]+)$/, ([id], body) => updateGuestList(id, body)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
   ["GET", /^\/api\/people$/, () => listPeople()],
+  // Removing a person moves them to the recycle bin; nothing is deleted.
+  ["DELETE", /^\/api\/people\/([\w-]+)$/, ([id]) => {
+    const removed = removePerson(id)
+    if (!removed) throw new HttpError(404, "Person not found.")
+    return removed
+  }],
+  ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
+  ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {
+    if (!restorePerson(id)) throw new HttpError(404, "Not in the recycle bin.")
+  }],
   ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
   ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],

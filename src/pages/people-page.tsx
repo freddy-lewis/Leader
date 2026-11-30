@@ -371,7 +371,16 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         <Stat label="Roles" value={count(allRoles)} />
         <Stat label="Showing" value={filtered.length} />
       </div>
-      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+      <PersonSheet
+        person={selected}
+        events={events}
+        onOpenChange={(open) => !open && setSelected(null)}
+        onRemove={async (p) => {
+          await api("DELETE", `/people/${p.id}`)
+          setSelected(null)
+          setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
+        }}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">

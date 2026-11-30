@@ -10,6 +10,7 @@ import { CreateEventPage } from "@/pages/create-event-page"
 import { EventsPage } from "@/pages/events-page"
 import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
+import { RecycleBinPage } from "@/pages/recycle-bin-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
 
 const TITLES: Record<Route, string> = {
@@ -17,6 +18,7 @@ const TITLES: Record<Route, string> = {
   "/events/new": "Create event",
   "/guests": "Guest list",
   "/people": "People",
+  "/recycle-bin": "Recycle bin",
   "/analytics": "Analytics",
 }
 
@@ -70,6 +72,7 @@ export default function App() {
               <GuestsPage openId={openListId} onOpen={setOpenListId} events={events} onEventsChanged={reload} />
             )}
             {route === "/people" && <PeoplePage events={events} />}
+            {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
           </div>
         </SidebarInset>

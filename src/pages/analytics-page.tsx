@@ -125,7 +125,16 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           <AttendanceMatrix people={filtered} events={events} onSelect={setSelected} />
         </CardContent>
       </Card>
-      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+      <PersonSheet
+        person={selected}
+        events={events}
+        onOpenChange={(open) => !open && setSelected(null)}
+        onRemove={async (p) => {
+          await api("DELETE", `/people/${p.id}`)
+          setSelected(null)
+          setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
+        }}
+      />
 
       <ChartCard
         title="Registrations per event"

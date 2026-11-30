@@ -7,6 +7,7 @@ import {
   MailIcon,
   ScanLineIcon,
   SettingsIcon,
+  Trash2Icon,
   UsersIcon,
 } from "lucide-react"
 
@@ -44,7 +45,10 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     },
     {
       label: "People",
-      items: [{ title: "Master list", icon: ContactIcon, route: "/people" }],
+      items: [
+        { title: "Master list", icon: ContactIcon, route: "/people" },
+        { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
+      ],
     },
     {
       label: "Guests",

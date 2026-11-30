@@ -1,7 +1,8 @@
 import { useState } from "react"
-import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon, Trash2Icon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { capitalize, cn } from "@/lib/utils"
@@ -16,21 +17,34 @@ export function PersonSheet({
   person,
   events,
   onOpenChange,
+  onRemove,
 }: {
   person: Person | null
   events: LeaderEvent[]
   onOpenChange: (open: boolean) => void
+  /** Move the person to the recycle bin. The button is hidden when this is omitted. */
+  onRemove?: (p: Person) => Promise<void>
 }) {
   return (
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
-        {person && <PersonDetail person={person} events={events} />}
+        {person && <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function PersonDetail({ person: p, events }: { person: Person; events: LeaderEvent[] }) {
+function PersonDetail({
+  person: p,
+  events,
+  onRemove,
+}: {
+  person: Person
+  events: LeaderEvent[]
+  onRemove?: (p: Person) => Promise<void>
+}) {
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const dated = p.registrations.filter((r) => r.eventDate)
   const total = eventCount(p)
   const passes = p.registrations.reduce((n, r) => n + r.passes, 0)
@@ -149,6 +163,36 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
             ))}
           </ol>
         </section>
+
+        {onRemove && (
+          <section className="flex flex-col gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Removed people go to the recycle bin with all their details, and can be restored.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                disabled={removing}
+                onClick={async () => {
+                  setRemoving(true)
+                  setRemoveError(null)
+                  try {
+                    await onRemove(p)
+                  } catch (err) {
+                    setRemoveError((err as Error).message)
+                    setRemoving(false)
+                  }
+                }}
+              >
+                <Trash2Icon />
+                {removing ? "Moving…" : "Move to recycle bin"}
+              </Button>
+            </div>
+            {removeError && <p role="alert" className="text-sm text-destructive">{removeError}</p>}
+          </section>
+        )}
       </div>
     </>
   )

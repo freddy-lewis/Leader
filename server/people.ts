@@ -144,6 +144,7 @@ export function rebuildPeople() {
 
   const entries: Entry[] = []
   const uf = new UnionFind()
+  const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
 
   for (const list of lists) {
     const c = detectColumns(JSON.parse(list.columns) as string[])
@@ -160,6 +161,7 @@ export function rebuildPeople() {
       const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
 
       const keys = [email && `e:${email}`, linkedin && `l:${linkedin}`].filter(Boolean)
+      if (keys.some((k) => excluded.has(k))) continue // removed from the master list
       if (!keys.length) {
         if (!name) continue
         keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
@@ -264,6 +266,57 @@ export function rebuildPeople() {
 // Bring the master list up to date on start-up (cheap: a few thousand rows).
 const startup = rebuildPeople()
 console.log(`People master list: ${startup.people} people from ${startup.rows} guest rows.`)
+
+// ---------- Recycle bin ----------
+
+/**
+ * Move a person to the recycle bin. Their emails and LinkedIn profile are
+ * excluded, so they stay off the master list after rebuilds and re-imports, and
+ * a snapshot of their details is kept for the bin. Their rows in the stored
+ * guest lists are untouched, so nothing is lost.
+ */
+export function removePerson(id: string) {
+  const snapshot = listPeople().find((p) => p.id === id)
+  if (!snapshot) return null
+  const linkedin = (db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string }).linkedin
+  const keys = [...snapshot.emails.map((e) => `e:${e}`), ...(linkedin ? [`l:${linkedin}`] : [])]
+  const removedId = randomUUID()
+  const now = new Date().toISOString()
+  tx(() => {
+    db.prepare("INSERT INTO removed_people (id, name, snapshot, removed_at) VALUES (?, ?, ?, ?)").run(
+      removedId,
+      snapshot.name,
+      JSON.stringify(snapshot),
+      now,
+    )
+    const insert = db.prepare(
+      `INSERT INTO excluded_people (key, name, excluded_at, removed_id) VALUES (?, ?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET removed_id = excluded.removed_id`,
+    )
+    keys.forEach((k) => insert.run(k, snapshot.name, now, removedId))
+  })
+  rebuildPeople()
+  return { id: removedId, name: snapshot.name }
+}
+
+/** Everyone in the recycle bin, most recently removed first. */
+export function listRemoved() {
+  const rows = db.prepare("SELECT id, snapshot, removed_at FROM removed_people ORDER BY removed_at DESC").all() as {
+    id: string
+    snapshot: string
+    removed_at: string
+  }[]
+  return rows.map((r) => ({ id: r.id, removedAt: r.removed_at, person: JSON.parse(r.snapshot) as ReturnType<typeof listPeople>[number] }))
+}
+
+/** Take a person out of the recycle bin and back onto the master list. */
+export function restorePerson(removedId: string) {
+  const { changes } = db.prepare("DELETE FROM removed_people WHERE id = ?").run(removedId)
+  if (!changes) return false
+  db.prepare("DELETE FROM excluded_people WHERE removed_id = ?").run(removedId) // in case foreign keys are off
+  rebuildPeople()
+  return true
+}
 
 // ---------- Read ----------
 
