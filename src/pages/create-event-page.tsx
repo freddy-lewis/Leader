@@ -5,13 +5,15 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { todayISO, type NewEvent } from "@/lib/events"
+import { todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
+import { TopicPicker } from "@/components/topic-picker"
+import { allTopics } from "@/lib/topics"
 import { href } from "@/lib/router"
 import { PageHeader } from "@/pages/events-page"
 
 type Errors = Partial<Record<"name" | "date" | "endTime" | "capacity", string>>
 
-export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promise<void> }) {
+export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; onCreate: (e: NewEvent) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [form, setForm] = useState({
@@ -24,6 +26,7 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
     partners: "",
     description: "",
   })
+  const [topics, setTopics] = useState<string[]>([])
   const [errors, setErrors] = useState<Errors>({})
 
   const set = (key: keyof typeof form) => (
@@ -56,6 +59,7 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
       endTime: form.endTime,
       location: form.location.trim(),
       partners: form.partners.split(",").map((p) => p.trim()).filter(Boolean),
+      topics,
       capacity: form.capacity ? Number(form.capacity) : null,
       description: form.description.trim(),
       })
@@ -101,6 +105,10 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
 
             <Field id="partners" label="Partners" hint="Optional, comma-separated">
               <Input id="partners" value={form.partners} onChange={set("partners")} placeholder="e.g. AWS, OLake" />
+            </Field>
+
+            <Field id="topics" label="Topics" hint="Optional, what the talks cover">
+              <TopicPicker id="topics" value={topics} options={allTopics(events)} onChange={setTopics} />
             </Field>
 
             <Field id="description" label="Description" hint="Optional">

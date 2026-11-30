@@ -1,9 +1,17 @@
 import { useState } from "react"
-import { CalendarPlusIcon, HandshakeIcon, MapPinIcon, MoreHorizontalIcon, Trash2Icon, UserCheckIcon, UsersIcon } from "lucide-react"
+import { CalendarPlusIcon, HandshakeIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +19,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { formatEventDate, parseDate, todayISO, type LeaderEvent } from "@/lib/events"
+import { TopicPicker } from "@/components/topic-picker"
+import { formatEventDate, parseDate, todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
+import { allTopics } from "@/lib/topics"
 import { href } from "@/lib/router"
 
 type Filter = "upcoming" | "past" | "all"
@@ -21,15 +31,18 @@ export function EventsPage({
   loading,
   error,
   onRetry,
+  onUpdate,
   onDelete,
 }: {
   events: LeaderEvent[]
   loading: boolean
   error: string | null
   onRetry: () => void
+  onUpdate: (id: string, e: NewEvent) => Promise<unknown>
   onDelete: (id: string) => Promise<void>
 }) {
   const [filter, setFilter] = useState<Filter>("upcoming")
+  const [editing, setEditing] = useState<LeaderEvent | null>(null)
   const today = todayISO()
 
   // Undated events (e.g. "Miscellaneous events") sort as the oldest past events.
@@ -88,23 +101,97 @@ export function EventsPage({
           ) : (
             <div className="grid gap-3">
               {shown.map((e) => (
-                <EventRow key={e.id} event={e} isPast={isPast(e)} onDelete={onDelete} />
+                <EventRow key={e.id} event={e} isPast={isPast(e)} onEditTopics={setEditing} onDelete={onDelete} />
               ))}
             </div>
           )}
         </>
       )}
+
+      <TopicsDialog
+        event={editing}
+        options={allTopics(events)}
+        onClose={() => setEditing(null)}
+        onSave={async (e, topics) => {
+          const { id: _id, createdAt: _c, listCount: _l, registrantCount: _r, ...rest } = e
+          await onUpdate(e.id, { ...rest, topics })
+        }}
+      />
     </div>
+  )
+}
+
+function TopicsDialog({
+  event,
+  options,
+  onClose,
+  onSave,
+}: {
+  event: LeaderEvent | null
+  options: string[]
+  onClose: () => void
+  onSave: (e: LeaderEvent, topics: string[]) => Promise<void>
+}) {
+  const [topics, setTopics] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [openFor, setOpenFor] = useState<string | null>(null)
+
+  // Reset the draft whenever a different event is opened.
+  if (event && openFor !== event.id) {
+    setOpenFor(event.id)
+    setTopics(event.topics)
+    setError(null)
+  }
+
+  return (
+    <Dialog open={!!event} onOpenChange={(o) => !o && (setOpenFor(null), onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Topics</DialogTitle>
+          <DialogDescription>
+            What {event?.name ?? "this event"} covered. Everyone who registered picks these up as interests.
+          </DialogDescription>
+        </DialogHeader>
+        <TopicPicker value={topics} options={options} onChange={setTopics} />
+        <DialogFooter>
+          {error && <p role="alert" className="mr-auto text-sm text-destructive">{error}</p>}
+          <Button variant="outline" onClick={() => (setOpenFor(null), onClose())}>
+            Cancel
+          </Button>
+          <Button
+            disabled={saving}
+            onClick={async () => {
+              if (!event) return
+              setSaving(true)
+              try {
+                await onSave(event, topics)
+                setOpenFor(null)
+                onClose()
+              } catch (err) {
+                setError((err as Error).message)
+              } finally {
+                setSaving(false)
+              }
+            }}
+          >
+            {saving ? "Saving…" : "Save topics"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 function EventRow({
   event,
   isPast,
+  onEditTopics,
   onDelete,
 }: {
   event: LeaderEvent
   isPast: boolean
+  onEditTopics: (e: LeaderEvent) => void
   onDelete: (id: string) => Promise<void>
 }) {
   const date = event.date ? parseDate(event.date) : null
@@ -158,6 +245,15 @@ function EventRow({
               </span>
             )}
           </div>
+          {event.topics.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {event.topics.map((t) => (
+                <Badge key={t} variant="outline" className="font-normal">
+                  {t}
+                </Badge>
+              ))}
+            </div>
+          )}
           {event.description && (
             <p className="mt-2 line-clamp-2 text-sm">{event.description}</p>
           )}
@@ -170,6 +266,10 @@ function EventRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => onEditTopics(event)}>
+              <TagsIcon />
+              Edit topics
+            </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => {
