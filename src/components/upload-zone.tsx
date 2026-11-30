@@ -4,7 +4,7 @@ import { UploadIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toDataset, type Dataset } from "@/lib/csv"
 
-export function UploadZone({ onLoad }: { onLoad: (data: Dataset) => void }) {
+export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => void; className?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export function UploadZone({ onLoad }: { onLoad: (data: Dataset) => void }) {
   }
 
   return (
-    <div className="mx-auto mt-[12vh] max-w-xl text-center">
+    <div className={cn("mx-auto mt-[12vh] w-full max-w-xl text-center", className)}>
       <button
         type="button"
         onClick={() => inputRef.current?.click()}

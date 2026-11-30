@@ -56,7 +56,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     },
     {
       label: "Insights",
-      items: [{ title: "Analytics", icon: BarChart3Icon }],
+      items: [{ title: "Analytics", icon: BarChart3Icon, route: "/analytics" }],
     },
   ]
 

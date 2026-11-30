@@ -13,10 +13,12 @@ import {
   ArrowUpIcon,
   BriefcaseIcon,
   Building2Icon,
+  CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   DownloadIcon,
+  LinkIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react"
@@ -41,9 +43,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { FacetFilter } from "@/components/facet-filter"
+import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { toCSV } from "@/lib/csv"
-import { NOT_SPECIFIED, buildFacet, facetKey, type FacetOption, type Person } from "@/lib/people"
+import type { LeaderEvent } from "@/lib/events"
+import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type FacetOption, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
 import { PageHeader } from "@/pages/events-page"
 
@@ -64,9 +68,23 @@ const columns: ColumnDef<Person>[] = [
     sortingFn: (a, b) => textSort(a.original.name, b.original.name),
     cell: ({ row: { original: p } }) => (
       <div className="flex flex-col">
-        <span className="font-medium">{p.name || <span className="text-muted-foreground italic">No name</span>}</span>
+        <span className="flex items-center gap-1.5 font-medium">
+          {p.name || <span className="text-muted-foreground italic">No name</span>}
+          {p.linkedin && (
+            <a
+              href={p.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`${p.name}'s LinkedIn profile`}
+              className="text-muted-foreground hover:text-primary"
+            >
+              <LinkIcon className="size-3" />
+            </a>
+          )}
+        </span>
         {p.email && (
-          <a href={`mailto:${p.email}`} className="text-xs text-muted-foreground hover:text-primary hover:underline">
+          <a href={`mailto:${p.email}`} onClick={(e) => e.stopPropagation()} className="text-xs text-muted-foreground hover:text-primary hover:underline">
             {p.email}
           </a>
         )}
@@ -94,23 +112,33 @@ const columns: ColumnDef<Person>[] = [
     },
   },
   {
-    id: "lists",
-    header: "Appears in",
-    accessorFn: (p) => p.lists.length,
-    cell: ({ row: { original: p } }) => (
-      <Badge variant="secondary" title={p.lists.map((l) => l.fileName).join("\n")} className="font-normal">
-        {p.lists.length} {p.lists.length === 1 ? "list" : "lists"}
-      </Badge>
-    ),
+    id: "events",
+    header: "Events",
+    accessorFn: (p) => eventCount(p),
+    sortDescFirst: true,
+    cell: ({ row: { original: p } }) => {
+      const n = eventCount(p)
+      return (
+        <Badge
+          variant={n > 1 ? "default" : "secondary"}
+          title={p.registrations.map((r) => r.eventName ?? r.fileName).join("\n")}
+          className="font-normal tabular-nums"
+        >
+          {n} {n === 1 ? "event" : "events"}
+        </Badge>
+      )
+    },
   },
 ]
 
-export function PeoplePage() {
+export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [people, setPeople] = useState<Person[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [orgs, setOrgs] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Set<string>>(new Set())
+  const [eventIds, setEventIds] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Person | null>(null)
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
   useEffect(() => {
@@ -127,20 +155,37 @@ export function PeoplePage() {
 
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { filtered, orgOptions, roleOptions } = useMemo(() => {
+  const { filtered, orgOptions, roleOptions, eventOptions } = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matchesQuery = (p: Person) =>
       !q || [p.name, p.email, p.organisation, p.role].some((v) => v.toLowerCase().includes(q))
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
     const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
+    const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
 
     const searched = all.filter(matchesQuery)
+    // Event counts: people (after the other filters) registered for each event, newest event first.
+    const eventCounts = new Map<string, number>()
+    for (const p of searched.filter((p) => inOrgs(p) && inRoles(p)))
+      for (const id of new Set(p.registrations.map((r) => r.eventId)))
+        if (id) eventCounts.set(id, (eventCounts.get(id) ?? 0) + 1)
+    const eventOptions: FacetOption[] = [...events]
+      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+      .map((e) => ({
+        key: e.id,
+        label: e.date
+          ? `${e.name} (${new Date(e.date + "T00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" })})`
+          : e.name,
+        count: eventCounts.get(e.id) ?? 0,
+      }))
+
     return {
-      filtered: searched.filter((p) => inOrgs(p) && inRoles(p)),
-      orgOptions: buildFacet(searched.filter(inRoles), "organisation"),
-      roleOptions: buildFacet(searched.filter(inOrgs), "role"),
+      filtered: searched.filter((p) => inOrgs(p) && inRoles(p) && inEvents(p)),
+      orgOptions: buildFacet(searched.filter((p) => inRoles(p) && inEvents(p)), "organisation"),
+      roleOptions: buildFacet(searched.filter((p) => inOrgs(p) && inEvents(p)), "role"),
+      eventOptions,
     }
-  }, [all, query, orgs, roles])
+  }, [all, query, orgs, roles, eventIds, events])
 
   const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
   const allRoles = useMemo(() => buildFacet(all, "role"), [all])
@@ -166,9 +211,12 @@ export function PeoplePage() {
       p.email,
       p.organisation,
       p.role,
-      p.lists.map((l) => l.fileName).join("; "),
+      p.emails.join("; "),
+      p.linkedin,
+      String(eventCount(p)),
+      p.registrations.map((r) => r.eventName ?? r.fileName).join("; "),
     ])
-    const csv = toCSV(["name", "email", "organisation", "role", "guest_lists"], rows)
+    const csv = toCSV(["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events"], rows)
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }))
     const a = document.createElement("a")
     a.href = url
@@ -180,7 +228,7 @@ export function PeoplePage() {
   const header = (
     <PageHeader
       title="People"
-      description="Everyone from your imported guest lists, matched by email."
+      description="Everyone from your imported guest lists, matched by LinkedIn profile or email. Click a person to see their events."
     />
   )
 
@@ -215,7 +263,7 @@ export function PeoplePage() {
     )
   }
 
-  const filtering = query.trim() !== "" || orgs.size > 0 || roles.size > 0
+  const filtering = query.trim() !== "" || orgs.size > 0 || roles.size > 0 || eventIds.size > 0
   const count = (opts: FacetOption[]) => opts.filter((o) => o.key !== NOT_SPECIFIED).length
   const { pageIndex, pageSize } = table.getState().pagination
   const from = filtered.length ? pageIndex * pageSize + 1 : 0
@@ -231,6 +279,7 @@ export function PeoplePage() {
         <Stat label="Roles" value={count(allRoles)} />
         <Stat label="Showing" value={filtered.length} />
       </div>
+      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
@@ -245,6 +294,7 @@ export function PeoplePage() {
         </div>
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
+        <FacetFilter title="Event" icon={CalendarDaysIcon} options={eventOptions} selected={eventIds} onChange={setEventIds} />
         {filtering && (
           <Button
             variant="ghost"
@@ -253,6 +303,7 @@ export function PeoplePage() {
               setQuery("")
               setOrgs(new Set())
               setRoles(new Set())
+              setEventIds(new Set())
             }}
           >
             Reset
@@ -265,13 +316,16 @@ export function PeoplePage() {
         </Button>
       </div>
 
-      {(orgs.size > 0 || roles.size > 0) && (
+      {(orgs.size > 0 || roles.size > 0 || eventIds.size > 0) && (
         <div className="flex flex-wrap gap-1.5">
           {[...orgs].map((k) => (
             <Chip key={`o:${k}`} kind="Organisation" label={labelOf(allOrgs, k)} onRemove={() => setOrgs(without(orgs, k))} />
           ))}
           {[...roles].map((k) => (
             <Chip key={`r:${k}`} kind="Role" label={labelOf(allRoles, k)} onRemove={() => setRoles(without(roles, k))} />
+          ))}
+          {[...eventIds].map((k) => (
+            <Chip key={`e:${k}`} kind="Event" label={labelOf(eventOptions, k)} onRemove={() => setEventIds(without(eventIds, k))} />
           ))}
         </div>
       )}
@@ -304,7 +358,19 @@ export function PeoplePage() {
           <TableBody>
             {table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.original.id}>
+                <TableRow
+                  key={row.original.id}
+                  onClick={() => setSelected(row.original)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      setSelected(row.original)
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-label={`Open ${row.original.name || row.original.email}`}
+                  className="cursor-pointer"
+                >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                   ))}

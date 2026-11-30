@@ -1,0 +1,262 @@
+import { useState } from "react"
+import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, LinkIcon, MailIcon, TicketIcon } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { capitalize, cn } from "@/lib/utils"
+import { parseDate, type LeaderEvent } from "@/lib/events"
+import { eventCount, type Person, type Registration } from "@/lib/people"
+
+const fmt = (date: string) =>
+  parseDate(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+
+export function PersonSheet({
+  person,
+  events,
+  onOpenChange,
+}: {
+  person: Person | null
+  events: LeaderEvent[]
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Sheet open={!!person} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
+        {person && <PersonDetail person={person} events={events} />}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function PersonDetail({ person: p, events }: { person: Person; events: LeaderEvent[] }) {
+  const dated = p.registrations.filter((r) => r.eventDate)
+  const total = eventCount(p)
+  const passes = p.registrations.reduce((n, r) => n + r.passes, 0)
+
+  return (
+    <>
+      <SheetHeader className="pb-0">
+        <SheetTitle className="pr-8 text-lg">{p.name || "No name"}</SheetTitle>
+        <SheetDescription className="flex flex-col gap-1">
+          {(p.role || p.organisation) && (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {p.role && (
+                <span className="flex items-center gap-1">
+                  <BriefcaseIcon className="size-3.5" />
+                  {p.role}
+                </span>
+              )}
+              {p.organisation && (
+                <span className="flex items-center gap-1">
+                  <Building2Icon className="size-3.5" />
+                  {p.organisation}
+                </span>
+              )}
+            </span>
+          )}
+        </SheetDescription>
+      </SheetHeader>
+
+      <div className="flex flex-col gap-5 px-4 pb-6">
+        <div className="flex flex-col gap-1.5 text-sm">
+          {p.emails.map((e) => (
+            <a key={e} href={`mailto:${e}`} className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
+              <MailIcon className="size-3.5 shrink-0" />
+              <span className="truncate">{e}</span>
+            </a>
+          ))}
+          {p.linkedin && (
+            <a
+              href={p.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 text-primary hover:underline"
+            >
+              <LinkIcon className="size-3.5 shrink-0" />
+              <span className="truncate">{p.linkedin.replace(/^https?:\/\/(www\.)?/, "")}</span>
+            </a>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <Stat icon={CalendarCheckIcon} label={total === 1 ? "Event" : "Events"} value={total} />
+          <Stat icon={TicketIcon} label={passes === 1 ? "Pass" : "Passes"} value={passes} />
+          <Stat
+            label="First event"
+            text={dated[0]?.eventDate ? parseDate(dated[0].eventDate).getFullYear().toString() : "—"}
+          />
+        </div>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Event timeline</h3>
+          <Timeline person={p} events={events} />
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Registrations</h3>
+          <ol className="flex flex-col divide-y rounded-lg border">
+            {[...p.registrations].reverse().map((r) => (
+              <li key={r.listId} className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <div className="font-medium">{r.eventName ?? r.fileName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {r.eventDate ? fmt(r.eventDate) : r.eventId ? "No date" : "Not linked to an event"}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {r.passes > 1 && (
+                    <Badge variant="outline" className="font-normal">
+                      {r.passes} passes
+                    </Badge>
+                  )}
+                  <StatusBadge status={r.status} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </>
+  )
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const waitlisted = status.startsWith("waitlist")
+  return (
+    <Badge
+      variant="secondary"
+      className={cn("font-normal", waitlisted && "bg-amber-500/15 text-amber-700 dark:text-amber-400")}
+    >
+      {capitalize(status)}
+    </Badge>
+  )
+}
+
+function Stat({
+  icon: Icon,
+  label,
+  value,
+  text,
+}: {
+  icon?: React.ComponentType<{ className?: string }>
+  label: string
+  value?: number
+  text?: string
+}) {
+  return (
+    <Card size="sm" className="gap-0 py-2.5">
+      <CardContent className="px-3">
+        <div className="text-xl font-semibold tabular-nums">{text ?? value?.toLocaleString()}</div>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          {Icon && <Icon className="size-3" />}
+          {label}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Every dated event on one time axis. Events this person registered for are
+ * filled; the rest are hollow, so gaps and streaks are visible at a glance.
+ * Undated registrations (e.g. "Miscellaneous events") sit in a slot on the left.
+ */
+function Timeline({ person, events }: { person: Person; events: LeaderEvent[] }) {
+  const [hover, setHover] = useState<{ x: number; event: LeaderEvent | null; reg: Registration | null } | null>(null)
+
+  const dated = events.filter((e) => e.date).sort((a, b) => a.date!.localeCompare(b.date!))
+  const regByEvent = new Map(person.registrations.filter((r) => r.eventId).map((r) => [r.eventId!, r]))
+  const undatedRegs = person.registrations.filter((r) => !r.eventDate)
+
+  if (!dated.length) return <p className="text-sm text-muted-foreground">No dated events yet.</p>
+
+  const t0 = parseDate(dated[0].date!).getTime()
+  const t1 = parseDate(dated[dated.length - 1].date!).getTime()
+  // Leave room on the left for the undated slot.
+  const left = undatedRegs.length ? 14 : 3
+  const xOf = (date: string) => left + (t1 === t0 ? 50 : ((parseDate(date).getTime() - t0) / (t1 - t0)) * (97 - left))
+
+  // Year labels at Jan 1 (the first year at the axis start); skip any that would collide.
+  const years: { y: number; x: number }[] = []
+  for (let y = new Date(t0).getFullYear(); y <= new Date(t1).getFullYear(); y++) {
+    const jan1 = `${y}-01-01`
+    const x = jan1 < dated[0].date! ? left : xOf(jan1)
+    const prev = years[years.length - 1]
+    if (prev && x - prev.x < 8) years[years.length - 1] = { y, x } // keep the later, more useful label
+    else years.push({ y, x })
+  }
+
+  return (
+    <div className="rounded-lg border p-3">
+      <div className="relative h-16" onMouseLeave={() => setHover(null)}>
+        {/* axis */}
+        <div className="absolute top-7 right-[3%] h-px bg-border" style={{ left: `${left}%` }} />
+
+        {undatedRegs.length > 0 && (
+          <button
+            type="button"
+            className="absolute top-7 size-3 -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full bg-chart-1 ring-2 ring-card"
+            style={{ left: "5%" }}
+            onMouseEnter={() => setHover({ x: 5, event: null, reg: undatedRegs[0] })}
+            onFocus={() => setHover({ x: 5, event: null, reg: undatedRegs[0] })}
+            aria-label={`${undatedRegs[0].eventName ?? undatedRegs[0].fileName}, undated, registered`}
+          />
+        )}
+
+        {dated.map((e) => {
+          const reg = regByEvent.get(e.id)
+          const x = xOf(e.date!)
+          return (
+            <button
+              key={e.id}
+              type="button"
+              className={cn(
+                "absolute top-7 -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full ring-2 ring-card",
+                reg ? "z-10 size-3 bg-chart-1" : "size-2 border border-muted-foreground/50 bg-card",
+              )}
+              style={{ left: `${x}%` }}
+              onMouseEnter={() => setHover({ x, event: e, reg: reg ?? null })}
+              onFocus={() => setHover({ x, event: e, reg: reg ?? null })}
+              aria-label={`${e.name}, ${fmt(e.date!)}, ${reg ? reg.status : "not registered"}`}
+            />
+          )
+        })}
+
+        {/* year labels */}
+        {years.map(({ y, x }) => (
+          <span key={y} className="absolute top-11 -translate-x-1/2 text-[11px] text-muted-foreground tabular-nums" style={{ left: `${x}%` }}>
+            {y}
+          </span>
+        ))}
+        {undatedRegs.length > 0 && (
+          <span className="absolute top-11 -translate-x-1/2 text-[11px] text-muted-foreground" style={{ left: "5%" }}>
+            Undated
+          </span>
+        )}
+
+        {hover && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute bottom-11 z-20 w-max max-w-60 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+            style={{ left: `${Math.min(Math.max(hover.x, 18), 82)}%` }}
+          >
+            <div className="font-medium">{hover.event?.name ?? hover.reg?.eventName ?? hover.reg?.fileName}</div>
+            <div className="text-muted-foreground">
+              {hover.event?.date ? fmt(hover.event.date) : "No date"} ·{" "}
+              {hover.reg ? `${capitalize(hover.reg.status)}${hover.reg.passes > 1 ? `, ${hover.reg.passes} passes` : ""}` : "Not registered"}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="mt-1 flex items-center gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-chart-1" /> Registered
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full border border-muted-foreground/50" /> Other events
+        </span>
+      </div>
+    </div>
+  )
+}

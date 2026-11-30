@@ -21,6 +21,7 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
     endTime: "",
     location: "",
     capacity: "",
+    partners: "",
     description: "",
   })
   const [errors, setErrors] = useState<Errors>({})
@@ -54,6 +55,7 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
       startTime: form.startTime,
       endTime: form.endTime,
       location: form.location.trim(),
+      partners: form.partners.split(",").map((p) => p.trim()).filter(Boolean),
       capacity: form.capacity ? Number(form.capacity) : null,
       description: form.description.trim(),
       })
@@ -96,6 +98,10 @@ export function CreateEventPage({ onCreate }: { onCreate: (e: NewEvent) => Promi
                 <Input id="capacity" type="number" min={1} inputMode="numeric" value={form.capacity} onChange={set("capacity")} aria-invalid={!!errors.capacity} />
               </Field>
             </div>
+
+            <Field id="partners" label="Partners" hint="Optional, comma-separated">
+              <Input id="partners" value={form.partners} onChange={set("partners")} placeholder="e.g. AWS, OLake" />
+            </Field>
 
             <Field id="description" label="Description" hint="Optional">
               <Textarea id="description" rows={4} value={form.description} onChange={set("description")} placeholder="What’s the event about?" />

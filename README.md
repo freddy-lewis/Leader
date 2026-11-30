@@ -4,11 +4,17 @@ A small event manager. Create events and import guest exports (CSV) to browse th
 
 ## Features
 
-- **Sidebar navigation:** All events, Create event, People master list, Guest list (Check-in, Email guests, Analytics and Settings are placeholders marked "Soon")
-- **Events:** create (with validation), list as Upcoming / Past / All, delete
-- **People master list:** everyone from all imported guest lists, de-duplicated by email (or name when there is no email). Filter by organisation and role (searchable, multi-select, with counts), search, sort and export. Free-text answers that differ only in case or spacing are grouped; answers like "NA" count as not specified.
-- **Guest lists:** import a `.csv` by drag-and-drop or file picker, reopen or delete saved lists
-- **Table view:** sortable columns (numbers and dates sort correctly), search across visible columns, status filter and counts (e.g. `approval_status`), show/hide columns (empty ones hidden by default), pagination, export of the current filtered view
+- **Sidebar navigation:** All events, Create event, People master list, Guest list, Analytics (Check-in, Email guests and Settings are placeholders marked "Soon")
+- **Events:** create (with partners), list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
+- **Guest lists:** import a `.csv` and link it to an event. Event details written above the header row (title, `Date:`, `Venue:`, `Partner:`) are read automatically and pre-fill a new event. A list's event can be changed later.
+- **People master list:** everyone across all guest lists.
+  - People are matched by LinkedIn profile or any email they've used, so work and personal emails end up on one person.
+  - Several rows for one person in one list (multiple passes) count as one registration, with a pass count.
+  - Rows with status invited / declined are not counted as registrations.
+  - Filter by organisation, role and event (searchable, multi-select, with counts), search, sort and export.
+  - Click a person to see a timeline of every event they registered for.
+- **Analytics:** registrations per event split into first-time and returning people, how many events people register for, top organisations and roles, and the organisations with the most repeat attendees. Organisation and role filters apply to every chart, and each chart can be shown as a table.
+- **Table view** of each guest list: sortable columns, search, status filter and counts, show/hide columns, pagination, export of the filtered view
 
 ## Stack
 
@@ -39,4 +45,6 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/guest-lists` | Import `{ fileName, header, rows }` |
 | GET | `/api/guest-lists/:id` | One list with all rows |
 | DELETE | `/api/guest-lists/:id` | Delete a list and its guests |
-| GET | `/api/people` | Master list of people with the guest lists each appears in |
+| PATCH | `/api/events/:id` | Update an event |
+| PATCH | `/api/guest-lists/:id` | Link a list to an event: `{ eventId }` (or `null`) |
+| GET | `/api/people` | Master list of people with emails, LinkedIn and registrations |

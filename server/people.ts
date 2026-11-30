@@ -3,18 +3,48 @@ import { randomUUID } from "node:crypto"
 import { db, tx } from "./db.ts"
 
 /**
- * The master list of people, built from every imported guest list.
- * Rows are matched across files by email (or by name when there's no email).
- * When someone appears in several files, the most recently imported non-empty
- * organisation / role wins.
+ * The master list of people, rebuilt from every imported guest list.
+ *
+ * - The same person is recognised across lists by their LinkedIn profile or by
+ *   any email they've used, so work and personal emails end up on one record.
+ * - Repeated rows for one person in one list (several passes) become one
+ *   registration with a pass count.
+ * - Rows whose status says they didn't register (invited, declined, …) are skipped.
+ * - Name, organisation and role come from the most recent event they registered for.
+ *
+ * People are derived data: rebuildPeople() recomputes everything, keeping each
+ * person's id stable when their emails / LinkedIn match an existing record.
  */
 
-// Answers that mean "not given" rather than a real organisation or role.
+// Answers that mean "not given" rather than a real value.
 const PLACEHOLDERS = new Set(["na", "n/a", "n.a", "n.a.", "none", "nil", "null", "-", "--", ".", "not applicable"])
+
+// Statuses that don't count as a registration (e.g. people invited from earlier lists).
+const EXCLUDED_STATUSES = new Set(["invited", "declined", "rejected", "cancelled", "canceled", "not going"])
+
+// Preferred status when one person has several rows in a list.
+const STATUS_RANK = ["checked in", "approved", "confirmed", "accepted", "going", "registered", "waitlist", "waitlisted"]
 
 const clean = (v: string | undefined) => {
   const s = (v ?? "").replace(/\s+/g, " ").trim()
   return PLACEHOLDERS.has(s.toLowerCase()) ? "" : s
+}
+
+// Placeholder handles people type instead of a real profile; they must never merge people.
+const JUNK_SLUGS = new Set(["linkedin", "na", "no", "none", "nil", "null", "profile", "me", "in", "test", "xyz", "abc", "nothing", "notavailable"])
+
+/** "https://in.linkedin.com/in/Jane-Doe-12/?trk=x" → "jane-doe-12" ("" for placeholders) */
+export function linkedinSlug(value: string): string {
+  const m = /linkedin\.com\/in\/([^/?#\s]+)/i.exec(value)
+  if (!m) return ""
+  let slug: string
+  try {
+    slug = decodeURIComponent(m[1]).toLowerCase()
+  } catch {
+    slug = m[1].toLowerCase()
+  }
+  const letters = slug.replace(/[^a-z0-9]/g, "")
+  return letters.length < 3 || JUNK_SLUGS.has(letters) ? "" : slug
 }
 
 interface ColumnMap {
@@ -24,9 +54,11 @@ interface ColumnMap {
   email: number
   organisation: number
   role: number
+  linkedin: number
+  status: number
 }
 
-/** Work out which columns hold name, email, organisation and role from the header names. */
+/** Work out which columns hold which fields from the header names. */
 export function detectColumns(header: string[]): ColumnMap {
   const find = (...patterns: RegExp[]) => {
     for (const p of patterns) {
@@ -39,108 +71,222 @@ export function detectColumns(header: string[]): ColumnMap {
     name: find(/^(full[ _-]?)?name$/i, /^(guest|attendee|contact)[ _-]?name$/i),
     firstName: find(/^first[ _-]?name$/i, /^given[ _-]?name$/i),
     lastName: find(/^last[ _-]?name$/i, /^surname$/i, /^family[ _-]?name$/i),
-    email: find(/^e-?mail( address)?$/i, /e-?mail/i),
-    organisation: find(/compan/i, /organi[sz]ation/i, /employer/i, /^org$/i, /institution|college|university/i),
+    email: find(/^e-?mail( address| id)?$/i, /e-?mail/i),
+    organisation: find(/compan(y|ies)(?!.*(website|linkedin|description))/i, /organi[sz]ation/i, /employer/i, /^org$/i, /institution|college|university/i),
     role: find(/job[ _-]?title/i, /designation/i, /\brole\b/i, /position/i, /occupation/i, /^title$/i),
+    linkedin: find(/^(what is your )?linked\s*in( profile| url)?\??$/i, /linked\s*in(?!.*compan)/i),
+    status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
   }
 }
 
-const insertPerson = db.prepare(`
-  INSERT INTO people (id, identity, name, email, organisation, role, first_seen_at, updated_at)
-  VALUES (:id, :identity, :name, :email, :organisation, :role, :now, :now)
-  ON CONFLICT (identity) DO UPDATE SET
-    name         = CASE WHEN excluded.name <> '' THEN excluded.name ELSE people.name END,
-    email        = CASE WHEN excluded.email <> '' THEN excluded.email ELSE people.email END,
-    organisation = CASE WHEN excluded.organisation <> '' THEN excluded.organisation ELSE people.organisation END,
-    role         = CASE WHEN excluded.role <> '' THEN excluded.role ELSE people.role END,
-    updated_at   = excluded.updated_at
-  RETURNING id
-`)
-const insertAppearance = db.prepare(
-  "INSERT OR IGNORE INTO person_appearances (person_id, list_id, position) VALUES (?, ?, ?)",
-)
+// ---------- Union-find over identity keys (email / LinkedIn / name) ----------
 
-/** Add every person in a guest list to the master list. Call inside a transaction. */
-export function ingestList(listId: string, header: string[], rows: string[][]) {
-  const c = detectColumns(header)
-  const now = new Date().toISOString()
-  rows.forEach((r, position) => {
-    const at = (i: number) => (i >= 0 ? clean(r[i]) : "")
-    const name = at(c.name) || [at(c.firstName), at(c.lastName)].filter(Boolean).join(" ")
-    const email = at(c.email)
-    if (!name && !email) return
-    const identity = email ? email.toLowerCase() : `name:${name.toLowerCase()}`
-    const { id } = insertPerson.get({
-      id: randomUUID(),
-      identity,
-      name,
-      email,
-      organisation: at(c.organisation),
-      role: at(c.role),
-      now,
-    }) as { id: string }
-    insertAppearance.run(id, listId, position)
-  })
+class UnionFind {
+  parent = new Map<string, string>()
+  find(x: string): string {
+    if (!this.parent.has(x)) this.parent.set(x, x)
+    let root = x
+    while (this.parent.get(root) !== root) root = this.parent.get(root)!
+    while (this.parent.get(x) !== root) {
+      const next = this.parent.get(x)!
+      this.parent.set(x, root)
+      x = next
+    }
+    return root
+  }
+  union(a: string, b: string) {
+    const ra = this.find(a)
+    const rb = this.find(b)
+    if (ra !== rb) this.parent.set(rb, ra)
+  }
 }
 
-/** Remove people who no longer appear in any guest list. Call inside a transaction. */
-export function removeOrphans() {
-  db.exec("DELETE FROM people WHERE id NOT IN (SELECT person_id FROM person_appearances)")
+interface Entry {
+  listId: string
+  keys: string[]
+  name: string
+  email: string
+  linkedin: string
+  organisation: string
+  role: string
+  status: string
 }
 
-/** Add any guest list that isn't in the master list yet (e.g. imported before it existed). */
-function backfill() {
+export function rebuildPeople() {
+  // Oldest first, so later events overwrite name / organisation / role.
+  // Undated events (e.g. "Miscellaneous") count as oldest; lists not linked to an
+  // event count as of the day they were imported.
   const lists = db
     .prepare(
-      `SELECT id, columns FROM guest_lists g
-       WHERE row_count > 0 AND NOT EXISTS (SELECT 1 FROM person_appearances a WHERE a.list_id = g.id)
-       ORDER BY created_at`,
+      `SELECT g.id, g.columns FROM guest_lists g LEFT JOIN events e ON e.id = g.event_id
+       ORDER BY CASE WHEN g.event_id IS NULL THEN substr(g.created_at, 1, 10)
+                     ELSE COALESCE(e.date, '0000-00-00') END, g.created_at`,
     )
-    .all() as {
-    id: string
-    columns: string
-  }[]
-  if (!lists.length) return
-  const guests = db.prepare(`SELECT "values" FROM guests WHERE list_id = ? ORDER BY position`)
+    .all() as { id: string; columns: string }[]
+  const guestRows = db.prepare(`SELECT "values" FROM guests WHERE list_id = ? ORDER BY position`)
+
+  const entries: Entry[] = []
+  const uf = new UnionFind()
+
+  for (const list of lists) {
+    const c = detectColumns(JSON.parse(list.columns) as string[])
+    for (const g of guestRows.all(list.id) as { values: string }[]) {
+      const r = JSON.parse(g.values) as string[]
+      const at = (i: number) => (i >= 0 ? clean(r[i]) : "")
+
+      const status = at(c.status).toLowerCase() || "registered"
+      if (EXCLUDED_STATUSES.has(status)) continue
+
+      const name = at(c.name) || [at(c.firstName), at(c.lastName)].filter(Boolean).join(" ")
+      const rawEmail = at(c.email)
+      const email = rawEmail.includes("@") ? rawEmail.toLowerCase() : ""
+      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
+
+      const keys = [email && `e:${email}`, linkedin && `l:${linkedin}`].filter(Boolean)
+      if (!keys.length) {
+        if (!name) continue
+        keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
+      }
+      keys.forEach((k) => uf.union(keys[0], k))
+      entries.push({ listId: list.id, keys, name, email: rawEmail.includes("@") ? rawEmail : "", linkedin, organisation: at(c.organisation), role: at(c.role), status })
+    }
+  }
+
+  // Group entries into people.
+  const groups = new Map<string, Entry[]>()
+  for (const e of entries) {
+    const root = uf.find(e.keys[0])
+    const group = groups.get(root) ?? []
+    group.push(e)
+    groups.set(root, group)
+  }
+
+  // Reuse existing ids where possible so links to a person survive a rebuild.
+  const oldByEmail = new Map(
+    (db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[]).map((r) => [r.email, r.person_id]),
+  )
+  const oldPeople = db.prepare("SELECT id, linkedin, first_seen_at FROM people").all() as { id: string; linkedin: string; first_seen_at: string }[]
+  const oldByLinkedin = new Map(oldPeople.filter((p) => p.linkedin).map((p) => [p.linkedin, p.id]))
+  const oldFirstSeen = new Map(oldPeople.map((p) => [p.id, p.first_seen_at]))
+  const usedIds = new Set<string>()
+  const now = new Date().toISOString()
+
+  const lastNonEmpty = (group: Entry[], field: "name" | "email" | "linkedin" | "organisation" | "role") => {
+    for (let i = group.length - 1; i >= 0; i--) if (group[i][field]) return group[i][field]
+    return ""
+  }
+  const rank = (s: string) => {
+    const i = STATUS_RANK.indexOf(s)
+    return i === -1 ? STATUS_RANK.length : i
+  }
+
   tx(() => {
-    for (const l of lists) {
-      const rows = (guests.all(l.id) as { values: string }[]).map((g) => JSON.parse(g.values) as string[])
-      ingestList(l.id, JSON.parse(l.columns) as string[], rows)
+    db.exec("DELETE FROM registrations; DELETE FROM person_emails; DELETE FROM people;")
+    const insertPerson = db.prepare(
+      "INSERT INTO people (id, name, email, linkedin, organisation, role, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
+    const insertRegistration = db.prepare(
+      "INSERT INTO registrations (person_id, list_id, status, passes) VALUES (?, ?, ?, ?)",
+    )
+
+    for (const group of groups.values()) {
+      const emails = [...new Set(group.map((e) => e.email.toLowerCase()).filter(Boolean))]
+      const linkedin = lastNonEmpty(group, "linkedin")
+
+      let id = [oldByLinkedin.get(linkedin), ...emails.map((e) => oldByEmail.get(e))].find(
+        (candidate): candidate is string => !!candidate && !usedIds.has(candidate),
+      )
+      id ??= randomUUID()
+      usedIds.add(id)
+
+      insertPerson.run(
+        id,
+        lastNonEmpty(group, "name"),
+        lastNonEmpty(group, "email"),
+        linkedin,
+        lastNonEmpty(group, "organisation"),
+        lastNonEmpty(group, "role"),
+        oldFirstSeen.get(id) ?? now,
+      )
+      for (const email of emails) insertEmail.run(email, id)
+
+      const byList = new Map<string, { status: string; passes: number }>()
+      for (const e of group) {
+        const reg = byList.get(e.listId)
+        if (!reg) byList.set(e.listId, { status: e.status, passes: 1 })
+        else {
+          reg.passes++
+          if (rank(e.status) < rank(reg.status)) reg.status = e.status
+        }
+      }
+      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes)
     }
   })
-  console.log(`Added ${lists.length} guest list(s) to the people master list.`)
+
+  return { people: groups.size, rows: entries.length }
 }
-backfill()
+
+// Bring the master list up to date on start-up (cheap: a few thousand rows).
+const startup = rebuildPeople()
+console.log(`People master list: ${startup.people} people from ${startup.rows} guest rows.`)
 
 // ---------- Read ----------
 
 export function listPeople() {
   const people = db
-    .prepare("SELECT id, name, email, organisation, role, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
-    .all() as { id: string; name: string; email: string; organisation: string; role: string; first_seen_at: string }[]
+    .prepare("SELECT id, name, email, linkedin, organisation, role, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
+    .all() as { id: string; name: string; email: string; linkedin: string; organisation: string; role: string; first_seen_at: string }[]
 
-  const appearances = db
+  const emails = db.prepare("SELECT email, person_id FROM person_emails ORDER BY email").all() as { email: string; person_id: string }[]
+  const regs = db
     .prepare(
-      `SELECT DISTINCT a.person_id, g.id, g.file_name
-       FROM person_appearances a JOIN guest_lists g ON g.id = a.list_id
-       ORDER BY g.created_at`,
+      `SELECT r.person_id, r.status, r.passes, g.id AS list_id, g.file_name,
+              e.id AS event_id, e.name AS event_name, e.date AS event_date
+       FROM registrations r
+       JOIN guest_lists g ON g.id = r.list_id
+       LEFT JOIN events e ON e.id = g.event_id
+       ORDER BY COALESCE(e.date, '0000-00-00'), g.created_at`,
     )
-    .all() as { person_id: string; id: string; file_name: string }[]
+    .all() as {
+    person_id: string
+    status: string
+    passes: number
+    list_id: string
+    file_name: string
+    event_id: string | null
+    event_name: string | null
+    event_date: string | null
+  }[]
 
-  const byPerson = new Map<string, { id: string; fileName: string }[]>()
-  for (const a of appearances) {
-    const list = byPerson.get(a.person_id) ?? []
-    list.push({ id: a.id, fileName: a.file_name })
-    byPerson.set(a.person_id, list)
+  const emailsBy = new Map<string, string[]>()
+  for (const e of emails) emailsBy.set(e.person_id, [...(emailsBy.get(e.person_id) ?? []), e.email])
+
+  const regsBy = new Map<string, object[]>()
+  for (const r of regs) {
+    regsBy.set(r.person_id, [
+      ...(regsBy.get(r.person_id) ?? []),
+      {
+        listId: r.list_id,
+        fileName: r.file_name,
+        eventId: r.event_id,
+        eventName: r.event_name,
+        eventDate: r.event_date,
+        status: r.status,
+        passes: r.passes,
+      },
+    ])
   }
 
   return people.map((p) => ({
     id: p.id,
     name: p.name,
     email: p.email,
+    emails: emailsBy.get(p.id) ?? [],
+    linkedin: p.linkedin ? `https://www.linkedin.com/in/${p.linkedin}` : "",
     organisation: p.organisation,
     role: p.role,
     firstSeenAt: p.first_seen_at,
-    lists: byPerson.get(p.id) ?? [],
+    registrations: regsBy.get(p.id) ?? [],
   }))
 }
