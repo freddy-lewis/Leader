@@ -132,6 +132,22 @@ const migrations: string[] = [
   ALTER TABLE events ADD COLUMN topics TEXT NOT NULL DEFAULT '';
   ALTER TABLE people ADD COLUMN engines TEXT NOT NULL DEFAULT '[]';
   `,
+
+  // v5: cached classifications of free-text values (job titles, organisation
+  // names) into fixed groups. One row per distinct normalised value, so each is
+  // sent to the classifier once; manual overrides are never replaced.
+  `
+  CREATE TABLE classifications (
+    kind          TEXT NOT NULL,             -- 'role' | 'org'
+    input         TEXT NOT NULL,             -- normalised value, e.g. 'sr. data engineer'
+    label         TEXT NOT NULL,
+    confidence    REAL,                      -- 0..1, NULL for manual
+    source        TEXT NOT NULL,             -- 'jev' | 'manual'
+    model         TEXT NOT NULL DEFAULT '',
+    classified_at TEXT NOT NULL,
+    PRIMARY KEY (kind, input)
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

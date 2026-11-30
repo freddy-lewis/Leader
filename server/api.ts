@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
 import { rebuildPeople } from "./people.ts"
+import { classifyNewValues } from "./classify.ts"
 
 export class HttpError extends Error {
   status: number
@@ -208,6 +209,7 @@ export function createGuestList(body: Record<string, unknown>) {
     rows.forEach((r, i) => insert.run(id, i, JSON.stringify(r)))
   })
   rebuildPeople()
+  classifyNewValues() // new job titles / organisations, in the background
   return toSummary(getSummary(id))
 }
 

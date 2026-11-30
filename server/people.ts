@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
+import { MIN_CONFIDENCE, normalise } from "./classify.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -311,6 +312,19 @@ export function listPeople() {
     ])
   }
 
+  // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
+  const groups = { role: new Map<string, string>(), org: new Map<string, string>() }
+  for (const c of db.prepare("SELECT kind, input, label, confidence, source FROM classifications").all() as {
+    kind: "role" | "org"
+    input: string
+    label: string
+    confidence: number | null
+    source: string
+  }[]) {
+    groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
+  }
+  const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
+
   return people.map((p) => ({
     id: p.id,
     name: p.name,
@@ -320,6 +334,8 @@ export function listPeople() {
     organisation: p.organisation,
     role: p.role,
     engines: JSON.parse(p.engines) as string[],
+    seniority: groupOf("role", p.role),
+    orgType: groupOf("org", p.organisation),
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],
   }))

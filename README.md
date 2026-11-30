@@ -12,9 +12,10 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Several rows for one person in one list (multiple passes) count as one registration, with a pass count.
   - Rows with status invited / declined are not counted as registrations.
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
-  - Filter by organisation, role, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
+  - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
+  - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
   - Click a person to see their interests and a timeline of every event they registered for.
-- **Analytics:** registrations per event split into first-time and returning people, how many events people register for, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation and role filters apply to every chart, and each chart can be shown as a table.
+- **Analytics:** registrations per event split into first-time and returning people, how many events people register for, people by seniority, a seniority-by-event highlight table, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation, role and seniority filters apply to every chart, and each chart can be shown as a table.
 - **Table view** of each guest list: sortable columns, search, status filter and counts, show/hide columns, pagination, export of the filtered view
 
 ## Stack
@@ -33,6 +34,14 @@ npm run dev
 
 This starts the API on port 3001 and the web app on http://localhost:5173 (Vite forwards `/api` requests to the API).
 
+### Seniority classification (optional)
+
+Job titles (and, later, organisation names) are grouped by Jev. To turn it on, copy `.env.example` to `.env`, add your TypeSafe key as `TYPESAFE_API_KEY`, and restart. `.env` is git-ignored.
+
+- Only the job title or organisation text is sent, never names, emails or LinkedIn profiles.
+- Each distinct value is classified once and cached in the `classifications` table. Answers below 0.6 confidence count as "Unclear". A label set by hand is never replaced.
+- Start a run with `POST /api/classifications/run { "kind": "role" }` (add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups). After a kind has been classified once, new values are classified automatically after each import.
+
 Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Set `LEADER_DB` to use a different database file.
 
 ## API
@@ -48,4 +57,8 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | DELETE | `/api/guest-lists/:id` | Delete a list and its guests |
 | PATCH | `/api/events/:id` | Update an event |
 | PATCH | `/api/guest-lists/:id` | Link a list to an event: `{ eventId }` (or `null`) |
-| GET | `/api/people` | Master list of people with emails, LinkedIn and registrations |
+| GET | `/api/people` | Master list of people with emails, LinkedIn, registrations, engines and seniority |
+| GET | `/api/classifications?kind=role` | Every distinct job title (or `org`) with its group, confidence and people count |
+| POST | `/api/classifications/run` | Classify unclassified values: `{ kind, sample?, rerun? }` |
+| GET | `/api/classifications/run` | Progress of the current run |
+| PATCH | `/api/classifications` | Set a group by hand: `{ kind, input, label }` |

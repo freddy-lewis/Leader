@@ -1,5 +1,9 @@
 # Data exports (may contain personal info) - keep them out of the repo
 *.csv
+# Secrets (API keys) - never commit
+.env
+.env.*
+!.env.example
 # Local SQLite database (events and guest lists)
 data/
 
