@@ -34,7 +34,7 @@ function useSystemTheme() {
 export default function App() {
   useSystemTheme()
   const route = useRoute()
-  const { events, loading, error, reload, addEvent, deleteEvent } = useEvents()
+  const { events, loading, error, reload, addEvent, updateEvent, deleteEvent } = useEvents()
   // Lives here so the open guest list survives switching pages.
   const [openListId, setOpenListId] = useState<string | null>(null)
 
@@ -55,10 +55,11 @@ export default function App() {
 
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">
             {route === "/events" && (
-              <EventsPage events={events} loading={loading} error={error} onRetry={reload} onDelete={deleteEvent} />
+              <EventsPage events={events} loading={loading} error={error} onRetry={reload} onUpdate={updateEvent} onDelete={deleteEvent} />
             )}
             {route === "/events/new" && (
               <CreateEventPage
+                events={events}
                 onCreate={async (e) => {
                   await addEvent(e)
                   navigate("/events")

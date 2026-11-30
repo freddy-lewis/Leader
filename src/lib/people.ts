@@ -16,6 +16,7 @@ export interface Person {
   linkedin: string // profile URL, or ""
   organisation: string
   role: string
+  engines: string[] // engines / warehouses they said they use on registration forms
   firstSeenAt: string
   registrations: Registration[] // oldest event first
 }

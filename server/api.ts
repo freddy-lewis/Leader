@@ -23,12 +23,19 @@ interface EventRow {
   end_time: string
   location: string
   partners: string
+  topics: string
   capacity: number | null
   description: string
   created_at: string
   list_count?: number
   registrant_count?: number
 }
+
+const splitList = (v: string) => (v ? v.split(",").map((p) => p.trim()).filter(Boolean) : [])
+
+/** Accept an array or a comma-separated string; store comma-separated, de-duplicated. */
+const joinList = (v: unknown) =>
+  [...new Set((Array.isArray(v) ? v.map(str) : str(v).split(",")).map((x) => x.trim()).filter(Boolean))].join(", ")
 
 const toEvent = (r: EventRow) => ({
   id: r.id,
@@ -37,7 +44,8 @@ const toEvent = (r: EventRow) => ({
   startTime: r.start_time,
   endTime: r.end_time,
   location: r.location,
-  partners: r.partners ? r.partners.split(",").map((p) => p.trim()).filter(Boolean) : [],
+  partners: splitList(r.partners),
+  topics: splitList(r.topics),
   capacity: r.capacity,
   description: r.description,
   createdAt: r.created_at,
@@ -70,7 +78,8 @@ function parseEvent(body: Record<string, unknown>) {
   const startTime = str(body.startTime)
   const endTime = str(body.endTime)
   const capacity = body.capacity === null || body.capacity === undefined || body.capacity === "" ? null : Number(body.capacity)
-  const partners = Array.isArray(body.partners) ? body.partners.map(str).filter(Boolean).join(", ") : str(body.partners)
+  const partners = joinList(body.partners)
+  const topics = joinList(body.topics)
 
   if (!name) throw new HttpError(400, "Name is required.")
   if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Date must be YYYY-MM-DD, or null.")
@@ -88,6 +97,7 @@ function parseEvent(body: Record<string, unknown>) {
     end_time: endTime,
     location: str(body.location),
     partners,
+    topics,
     capacity,
     description: str(body.description),
   }
@@ -96,8 +106,8 @@ function parseEvent(body: Record<string, unknown>) {
 export function createEvent(body: Record<string, unknown>) {
   const id = randomUUID()
   db.prepare(
-    `INSERT INTO events (id, name, date, start_time, end_time, location, partners, capacity, description, created_at)
-     VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :capacity, :description, :created_at)`,
+    `INSERT INTO events (id, name, date, start_time, end_time, location, partners, topics, capacity, description, created_at)
+     VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :topics, :capacity, :description, :created_at)`,
   ).run({ id, ...parseEvent(body), created_at: new Date().toISOString() })
   return getEvent(id)
 }
@@ -106,7 +116,7 @@ export function updateEvent(id: string, body: Record<string, unknown>) {
   const { changes } = db
     .prepare(
       `UPDATE events SET name = :name, date = :date, start_time = :start_time, end_time = :end_time,
-         location = :location, partners = :partners, capacity = :capacity, description = :description
+         location = :location, partners = :partners, topics = :topics, capacity = :capacity, description = :description
        WHERE id = :id`,
     )
     .run({ id, ...parseEvent(body) })

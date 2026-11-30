@@ -56,6 +56,7 @@ interface ColumnMap {
   role: number
   linkedin: number
   status: number
+  engines: number
 }
 
 /** Work out which columns hold which fields from the header names. */
@@ -76,6 +77,7 @@ export function detectColumns(header: string[]): ColumnMap {
     role: find(/job[ _-]?title/i, /designation/i, /\brole\b/i, /position/i, /occupation/i, /^title$/i),
     linkedin: find(/^(what is your )?linked\s*in( profile| url)?\??$/i, /linked\s*in(?!.*compan)/i),
     status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
+    engines: find(/engines?\b/i, /warehouses?\b/i),
   }
 }
 
@@ -110,6 +112,20 @@ interface Entry {
   organisation: string
   role: string
   status: string
+  engines: string[]
+}
+
+// Engine answers that say nothing about a specific engine.
+const NON_ENGINES = new Set(["others", "other", "none", "no", "not applicable"])
+const ENGINE_SPELLING: Record<string, string> = { bigquery: "BigQuery", "presto/trino": "Presto / Trino" }
+
+/** "Databricks, Presto / Trino, Others" → ["Databricks", "Presto / Trino"] */
+function parseEngines(value: string): string[] {
+  return value
+    .split(/[,;\n]/)
+    .map((v) => clean(v))
+    .filter((v) => v && !NON_ENGINES.has(v.toLowerCase()))
+    .map((v) => ENGINE_SPELLING[v.toLowerCase().replace(/\s+/g, "")] ?? v)
 }
 
 export function rebuildPeople() {
@@ -148,7 +164,17 @@ export function rebuildPeople() {
         keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
       }
       keys.forEach((k) => uf.union(keys[0], k))
-      entries.push({ listId: list.id, keys, name, email: rawEmail.includes("@") ? rawEmail : "", linkedin, organisation: at(c.organisation), role: at(c.role), status })
+      entries.push({
+        listId: list.id,
+        keys,
+        name,
+        email: rawEmail.includes("@") ? rawEmail : "",
+        linkedin,
+        organisation: at(c.organisation),
+        role: at(c.role),
+        status,
+        engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
+      })
     }
   }
 
@@ -175,6 +201,12 @@ export function rebuildPeople() {
     for (let i = group.length - 1; i >= 0; i--) if (group[i][field]) return group[i][field]
     return ""
   }
+  // Every engine they've mentioned across lists, keeping the first spelling seen.
+  const engines = (group: Entry[]) => {
+    const seen = new Map<string, string>()
+    for (const e of group) for (const x of e.engines) if (!seen.has(x.toLowerCase())) seen.set(x.toLowerCase(), x)
+    return [...seen.values()].sort((a, b) => a.localeCompare(b))
+  }
   const rank = (s: string) => {
     const i = STATUS_RANK.indexOf(s)
     return i === -1 ? STATUS_RANK.length : i
@@ -183,7 +215,7 @@ export function rebuildPeople() {
   tx(() => {
     db.exec("DELETE FROM registrations; DELETE FROM person_emails; DELETE FROM people;")
     const insertPerson = db.prepare(
-      "INSERT INTO people (id, name, email, linkedin, organisation, role, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO people (id, name, email, linkedin, organisation, role, engines, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
@@ -207,6 +239,7 @@ export function rebuildPeople() {
         linkedin,
         lastNonEmpty(group, "organisation"),
         lastNonEmpty(group, "role"),
+        JSON.stringify(engines(group)),
         oldFirstSeen.get(id) ?? now,
       )
       for (const email of emails) insertEmail.run(email, id)
@@ -235,8 +268,8 @@ console.log(`People master list: ${startup.people} people from ${startup.rows} g
 
 export function listPeople() {
   const people = db
-    .prepare("SELECT id, name, email, linkedin, organisation, role, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
-    .all() as { id: string; name: string; email: string; linkedin: string; organisation: string; role: string; first_seen_at: string }[]
+    .prepare("SELECT id, name, email, linkedin, organisation, role, engines, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
+    .all() as { id: string; name: string; email: string; linkedin: string; organisation: string; role: string; engines: string; first_seen_at: string }[]
 
   const emails = db.prepare("SELECT email, person_id FROM person_emails ORDER BY email").all() as { email: string; person_id: string }[]
   const regs = db
@@ -286,6 +319,7 @@ export function listPeople() {
     linkedin: p.linkedin ? `https://www.linkedin.com/in/${p.linkedin}` : "",
     organisation: p.organisation,
     role: p.role,
+    engines: JSON.parse(p.engines) as string[],
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],
   }))

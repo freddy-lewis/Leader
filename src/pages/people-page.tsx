@@ -15,11 +15,13 @@ import {
   Building2Icon,
   CalendarDaysIcon,
   ChevronLeftIcon,
+  DatabaseIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   DownloadIcon,
   LinkIcon,
   SearchIcon,
+  TagsIcon,
   XIcon,
 } from "lucide-react"
 
@@ -49,6 +51,7 @@ import { toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
 import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type FacetOption, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
+import { personTopics, type PersonTopic } from "@/lib/topics"
 import { PageHeader } from "@/pages/events-page"
 
 const Empty = () => <span className="text-muted-foreground/50">—</span>
@@ -60,7 +63,16 @@ const textSort = (a: string, b: string) => {
   return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })
 }
 
-const columns: ColumnDef<Person>[] = [
+/** Count how many people have each value of a multi-valued field, most common first. */
+function countValues(people: Person[], values: (p: Person) => string[]): FacetOption[] {
+  const counts = new Map<string, number>()
+  for (const p of people) for (const v of new Set(values(p))) counts.set(v, (counts.get(v) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[] => [
   {
     id: "name",
     header: "Name",
@@ -129,6 +141,29 @@ const columns: ColumnDef<Person>[] = [
       )
     },
   },
+  {
+    id: "interests",
+    header: "Interests",
+    accessorFn: (p) => topicsOf(p).length,
+    sortDescFirst: true,
+    cell: ({ row: { original: p } }) => {
+      const topics = topicsOf(p)
+      if (!topics.length) return <Empty />
+      const shown = topics.slice(0, 3)
+      return (
+        <span className="flex max-w-80 flex-wrap gap-1" title={topics.map((t) => `${t.topic} (${t.events})`).join("\n")}>
+          {shown.map((t) => (
+            <Badge key={t.topic} variant="outline" className="font-normal">
+              {t.topic}
+            </Badge>
+          ))}
+          {topics.length > shown.length && (
+            <span className="text-xs text-muted-foreground">+{topics.length - shown.length}</span>
+          )}
+        </span>
+      )
+    },
+  },
 ]
 
 export function PeoplePage({ events }: { events: LeaderEvent[] }) {
@@ -138,6 +173,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [orgs, setOrgs] = useState<Set<string>>(new Set())
   const [roles, setRoles] = useState<Set<string>>(new Set())
   const [eventIds, setEventIds] = useState<Set<string>>(new Set())
+  const [topicKeys, setTopicKeys] = useState<Set<string>>(new Set())
+  const [engines, setEngines] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
@@ -153,20 +190,35 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   const all = useMemo(() => people ?? [], [people])
 
+  // Interests come from the topics of the events each person registered for.
+  const topicsById = useMemo(() => {
+    const eventsById = new Map(events.map((e) => [e.id, e]))
+    return new Map(all.map((p) => [p.id, personTopics(p, eventsById)]))
+  }, [all, events])
+  const columns = useMemo(() => makeColumns((p) => topicsById.get(p.id) ?? []), [topicsById])
+
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { filtered, orgOptions, roleOptions, eventOptions } = useMemo(() => {
+  const { filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions } = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matchesQuery = (p: Person) =>
       !q || [p.name, p.email, p.organisation, p.role].some((v) => v.toLowerCase().includes(q))
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
     const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
     const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
+    const topicsOf = (p: Person) => (topicsById.get(p.id) ?? []).map((t) => t.topic)
+    const inTopics = (p: Person) => !topicKeys.size || topicsOf(p).some((t) => topicKeys.has(t))
+    const inEngines = (p: Person) => !engines.size || p.engines.some((e) => engines.has(e))
+
+    // Each facet's counts apply every filter except its own.
+    const filters = { org: inOrgs, role: inRoles, event: inEvents, topic: inTopics, engine: inEngines }
+    const except = (skip: keyof typeof filters) => (p: Person) =>
+      Object.entries(filters).every(([k, f]) => k === skip || f(p))
 
     const searched = all.filter(matchesQuery)
     // Event counts: people (after the other filters) registered for each event, newest event first.
     const eventCounts = new Map<string, number>()
-    for (const p of searched.filter((p) => inOrgs(p) && inRoles(p)))
+    for (const p of searched.filter(except("event")))
       for (const id of new Set(p.registrations.map((r) => r.eventId)))
         if (id) eventCounts.set(id, (eventCounts.get(id) ?? 0) + 1)
     const eventOptions: FacetOption[] = [...events]
@@ -180,12 +232,14 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       }))
 
     return {
-      filtered: searched.filter((p) => inOrgs(p) && inRoles(p) && inEvents(p)),
-      orgOptions: buildFacet(searched.filter((p) => inRoles(p) && inEvents(p)), "organisation"),
-      roleOptions: buildFacet(searched.filter((p) => inOrgs(p) && inEvents(p)), "role"),
+      filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
+      orgOptions: buildFacet(searched.filter(except("org")), "organisation"),
+      roleOptions: buildFacet(searched.filter(except("role")), "role"),
       eventOptions,
+      topicOptions: countValues(searched.filter(except("topic")), topicsOf),
+      engineOptions: countValues(searched.filter(except("engine")), (p) => p.engines),
     }
-  }, [all, query, orgs, roles, eventIds, events])
+  }, [all, query, orgs, roles, eventIds, topicKeys, engines, events, topicsById])
 
   const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
   const allRoles = useMemo(() => buildFacet(all, "role"), [all])
@@ -215,8 +269,13 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.linkedin,
       String(eventCount(p)),
       p.registrations.map((r) => r.eventName ?? r.fileName).join("; "),
+      (topicsById.get(p.id) ?? []).map((t) => t.topic).join("; "),
+      p.engines.join("; "),
     ])
-    const csv = toCSV(["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events"], rows)
+    const csv = toCSV(
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines"],
+      rows,
+    )
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }))
     const a = document.createElement("a")
     a.href = url
@@ -263,7 +322,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     )
   }
 
-  const filtering = query.trim() !== "" || orgs.size > 0 || roles.size > 0 || eventIds.size > 0
+  const facetsOn = orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0
+  const filtering = query.trim() !== "" || facetsOn
   const count = (opts: FacetOption[]) => opts.filter((o) => o.key !== NOT_SPECIFIED).length
   const { pageIndex, pageSize } = table.getState().pagination
   const from = filtered.length ? pageIndex * pageSize + 1 : 0
@@ -295,6 +355,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
         <FacetFilter title="Event" icon={CalendarDaysIcon} options={eventOptions} selected={eventIds} onChange={setEventIds} />
+        <FacetFilter title="Topic" icon={TagsIcon} options={topicOptions} selected={topicKeys} onChange={setTopicKeys} />
+        <FacetFilter title="Engine" icon={DatabaseIcon} options={engineOptions} selected={engines} onChange={setEngines} />
         {filtering && (
           <Button
             variant="ghost"
@@ -304,6 +366,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               setOrgs(new Set())
               setRoles(new Set())
               setEventIds(new Set())
+              setTopicKeys(new Set())
+              setEngines(new Set())
             }}
           >
             Reset
@@ -316,7 +380,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </Button>
       </div>
 
-      {(orgs.size > 0 || roles.size > 0 || eventIds.size > 0) && (
+      {facetsOn && (
         <div className="flex flex-wrap gap-1.5">
           {[...orgs].map((k) => (
             <Chip key={`o:${k}`} kind="Organisation" label={labelOf(allOrgs, k)} onRemove={() => setOrgs(without(orgs, k))} />
@@ -327,11 +391,17 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           {[...eventIds].map((k) => (
             <Chip key={`e:${k}`} kind="Event" label={labelOf(eventOptions, k)} onRemove={() => setEventIds(without(eventIds, k))} />
           ))}
+          {[...topicKeys].map((k) => (
+            <Chip key={`t:${k}`} kind="Topic" label={k} onRemove={() => setTopicKeys(without(topicKeys, k))} />
+          ))}
+          {[...engines].map((k) => (
+            <Chip key={`g:${k}`} kind="Engine" label={k} onRemove={() => setEngines(without(engines, k))} />
+          ))}
         </div>
       )}
 
       <div className="max-h-[calc(100vh-24rem)] min-h-64 overflow-auto rounded-xl border bg-card">
-        <Table className="min-w-[720px]">
+        <Table className="min-w-[900px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id} className="hover:bg-transparent">
