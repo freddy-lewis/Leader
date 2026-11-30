@@ -3,6 +3,7 @@ import {
   BarChart3Icon,
   CalendarDaysIcon,
   CalendarPlusIcon,
+  ContactIcon,
   MailIcon,
   ScanLineIcon,
   SettingsIcon,
@@ -40,6 +41,10 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "All events", icon: CalendarDaysIcon, route: "/events", badge: eventCount || undefined },
         { title: "Create event", icon: CalendarPlusIcon, route: "/events/new" },
       ],
+    },
+    {
+      label: "People",
+      items: [{ title: "Master list", icon: ContactIcon, route: "/people" }],
     },
     {
       label: "Guests",

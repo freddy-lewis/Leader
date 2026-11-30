@@ -1,0 +1,50 @@
+export interface Person {
+  id: string
+  name: string
+  email: string
+  organisation: string
+  role: string
+  firstSeenAt: string
+  lists: { id: string; fileName: string }[]
+}
+
+export const NOT_SPECIFIED = "__none"
+
+/** Group free-text answers that differ only by case, spacing or trailing punctuation. */
+export function facetKey(value: string) {
+  const k = value.toLowerCase().replace(/\s+/g, " ").replace(/[.,;:]+$/, "").trim()
+  return k || NOT_SPECIFIED
+}
+
+export interface FacetOption {
+  key: string
+  label: string
+  count: number
+}
+
+/**
+ * Distinct values of a field with counts. Labels use the most common spelling
+ * of each group; "Not specified" is listed last.
+ */
+export function buildFacet(people: Person[], field: "organisation" | "role"): FacetOption[] {
+  const groups = new Map<string, { count: number; spellings: Map<string, number> }>()
+  for (const p of people) {
+    const key = facetKey(p[field])
+    const g = groups.get(key) ?? { count: 0, spellings: new Map() }
+    g.count++
+    g.spellings.set(p[field].trim(), (g.spellings.get(p[field].trim()) ?? 0) + 1)
+    groups.set(key, g)
+  }
+  return [...groups.entries()]
+    .map(([key, g]) => ({
+      key,
+      count: g.count,
+      label:
+        key === NOT_SPECIFIED
+          ? "Not specified"
+          : [...g.spellings.entries()].sort((a, b) => b[1] - a[1])[0][0],
+    }))
+    .sort((a, b) =>
+      a.key === NOT_SPECIFIED ? 1 : b.key === NOT_SPECIFIED ? -1 : b.count - a.count || a.label.localeCompare(b.label),
+    )
+}

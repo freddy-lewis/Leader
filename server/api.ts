@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
+import { ingestList, removeOrphans } from "./people.ts"
 
 export class HttpError extends Error {
   status: number
@@ -133,11 +134,16 @@ export function createGuestList(body: Record<string, unknown>) {
     ).run(id, fileName, JSON.stringify(header), rows.length, createdAt)
     const insert = db.prepare(`INSERT INTO guests (list_id, position, "values") VALUES (?, ?, ?)`)
     rows.forEach((r, i) => insert.run(id, i, JSON.stringify(r)))
+    ingestList(id, header, rows)
   })
   return { id, fileName, rowCount: rows.length, createdAt }
 }
 
 export function deleteGuestList(id: string) {
-  const { changes } = db.prepare("DELETE FROM guest_lists WHERE id = ?").run(id)
+  const { changes } = tx(() => {
+    const result = db.prepare("DELETE FROM guest_lists WHERE id = ?").run(id)
+    removeOrphans() // people who were only in this list leave the master list too
+    return result
+  })
   if (!changes) throw new HttpError(404, "Guest list not found.")
 }
