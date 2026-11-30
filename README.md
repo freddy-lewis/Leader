@@ -13,7 +13,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Rows with status invited / declined are not counted as registrations.
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
-  - Search matches each word on its own, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"), ignores case, accents and punctuation, tolerates one typo in longer words, and covers every email and the LinkedIn handle.
+  - Search matches the start of each word you type, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"; "Harsha" finds "Sri Harsha" but not "Barsha" or "Darshan"). Case, accents and punctuation are ignored, and every email and the LinkedIn handle are searched. Close spellings are shown only when nothing matches exactly.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
   - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them, or delete them permanently (which also deletes their rows in the stored guest lists). Until then their guest-list rows are kept.
   - Click a person to see their interests and a timeline of every event they registered for.

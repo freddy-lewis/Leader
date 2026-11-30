@@ -222,9 +222,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
+  const { closeMatches, filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
     const terms = parseQuery(query)
-    const matchesQuery = (p: Person) => matches(searchIndex.get(p.id)!, terms)
+    // Exact (start-of-word) matches first; close spellings only if there are none.
+    const exactCount = terms ? all.filter((p) => matches(searchIndex.get(p.id)!, terms)).length : all.length
+    const mode = exactCount === 0 ? "close" : "exact"
+    const matchesQuery = (p: Person) => matches(searchIndex.get(p.id)!, terms, mode)
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
     const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
     const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
@@ -264,6 +267,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       }))
 
     return {
+      closeMatches: mode === "close" && searched.length > 0,
       filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
       orgOptions: buildFacet(searched.filter(except("org")), "organisation"),
       roleOptions: buildFacet(searched.filter(except("role")), "role"),
@@ -432,6 +436,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           Export {filtering ? "filtered" : "all"}
         </Button>
       </div>
+
+      {closeMatches && (
+        <p role="status" className="text-sm text-muted-foreground">
+          No exact matches for “{query.trim()}”. Showing close spellings.
+        </p>
+      )}
 
       {facetsOn && (
         <div className="flex flex-wrap gap-1.5">
