@@ -125,6 +125,13 @@ const migrations: string[] = [
   );
   CREATE INDEX registrations_list ON registrations (list_id);
   `,
+
+  // v4: topic tags on events (comma-separated, like partners) and the engines /
+  // warehouses people said they use on registration forms (JSON array).
+  `
+  ALTER TABLE events ADD COLUMN topics TEXT NOT NULL DEFAULT '';
+  ALTER TABLE people ADD COLUMN engines TEXT NOT NULL DEFAULT '[]';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

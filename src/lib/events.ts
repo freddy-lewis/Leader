@@ -10,6 +10,7 @@ export interface LeaderEvent {
   endTime: string // HH:MM, optional
   location: string
   partners: string[]
+  topics: string[]
   capacity: number | null
   description: string
   createdAt: string // ISO
@@ -47,12 +48,18 @@ export function useEvents() {
     return event
   }, [reload])
 
+  const updateEvent = useCallback(async (id: string, input: NewEvent) => {
+    const event = await api<LeaderEvent>("PATCH", `/events/${id}`, input)
+    setEvents((prev) => prev.map((e) => (e.id === id ? event : e)))
+    return event
+  }, [])
+
   const deleteEvent = useCallback(async (id: string) => {
     await api("DELETE", `/events/${id}`)
     setEvents((prev) => prev.filter((e) => e.id !== id))
   }, [])
 
-  return { events, loading, error, reload, addEvent, deleteEvent }
+  return { events, loading, error, reload, addEvent, updateEvent, deleteEvent }
 }
 
 /** Local-date "today" as YYYY-MM-DD, for upcoming/past splits. */

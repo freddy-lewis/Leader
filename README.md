@@ -5,15 +5,16 @@ A small event manager. Create events and import guest exports (CSV) to browse th
 ## Features
 
 - **Sidebar navigation:** All events, Create event, People master list, Guest list, Analytics (Check-in, Email guests and Settings are placeholders marked "Soon")
-- **Events:** create (with partners), list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
+- **Events:** create (with partners and topics), tag topics on existing events, list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
 - **Guest lists:** import a `.csv` and link it to an event. Event details written above the header row (title, `Date:`, `Venue:`, `Partner:`) are read automatically and pre-fill a new event. A list's event can be changed later.
 - **People master list:** everyone across all guest lists.
   - People are matched by LinkedIn profile or any email they've used, so work and personal emails end up on one person.
   - Several rows for one person in one list (multiple passes) count as one registration, with a pass count.
   - Rows with status invited / declined are not counted as registrations.
-  - Filter by organisation, role and event (searchable, multi-select, with counts), search, sort and export.
-  - Click a person to see a timeline of every event they registered for.
-- **Analytics:** registrations per event split into first-time and returning people, how many events people register for, top organisations and roles, and the organisations with the most repeat attendees. Organisation and role filters apply to every chart, and each chart can be shown as a table.
+  - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
+  - Filter by organisation, role, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
+  - Click a person to see their interests and a timeline of every event they registered for.
+- **Analytics:** registrations per event split into first-time and returning people, how many events people register for, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation and role filters apply to every chart, and each chart can be shown as a table.
 - **Table view** of each guest list: sortable columns, search, status filter and counts, show/hide columns, pagination, export of the filtered view
 
 ## Stack

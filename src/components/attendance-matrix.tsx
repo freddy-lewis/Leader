@@ -86,10 +86,10 @@ export function AttendanceMatrix({
         <table className="w-full border-separate border-spacing-0 text-xs">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 min-w-44 bg-card px-3 py-2 text-left font-medium text-muted-foreground">
+              <th className="sticky left-0 z-10 min-w-44 border-r border-foreground/25 bg-card px-3 py-2 text-left font-semibold">
                 Person
               </th>
-              <th className="bg-card px-2 py-2 text-right font-medium text-muted-foreground">Events</th>
+              <th className="bg-card px-2 py-2 text-right font-semibold">Events</th>
               {columns.map((e, i) => (
                 <th
                   key={e.id}
@@ -101,12 +101,12 @@ export function AttendanceMatrix({
               ))}
             </tr>
             <tr>
-              <th className="sticky left-0 z-10 border-b bg-card px-3 pb-2 text-left text-[11px] font-normal text-muted-foreground">
+              <th className="sticky left-0 z-10 border-r border-b border-r-foreground/25 border-b-foreground/25 bg-card px-3 pb-2 text-left text-[11px] font-normal text-muted-foreground">
                 People per event
               </th>
-              <th className="border-b bg-card" />
+              <th className="border-b border-foreground/25 bg-card" />
               {colTotals.map((n, i) => (
-                <th key={columns[i].id} className="border-b bg-card px-1 pb-2 text-center text-[11px] font-normal text-muted-foreground tabular-nums">
+                <th key={columns[i].id} className="border-b border-foreground/25 bg-card px-1 pb-2 text-center text-[11px] font-normal text-muted-foreground tabular-nums">
                   {n.toLocaleString()}
                 </th>
               ))}
@@ -116,8 +116,8 @@ export function AttendanceMatrix({
             {shown.map((p, row) => {
               const regs = new Map(p.registrations.filter((r) => r.eventId).map((r) => [r.eventId!, r]))
               return (
-                <tr key={p.id} className={cn("group", hover?.row === row && "bg-muted/50")}>
-                  <td className="sticky left-0 z-10 max-w-56 bg-card px-3 py-1 group-hover:bg-muted">
+                <tr key={p.id} className={cn("group", row % 2 === 1 && "bg-muted/50", hover?.row === row && "bg-primary/8")}>
+                  <td className={cn("sticky left-0 z-10 max-w-56 border-r border-foreground/25 px-3 py-1 group-hover:bg-muted", row % 2 === 1 ? "bg-muted" : "bg-card")}>
                     <button
                       type="button"
                       onClick={() => onSelect(p)}

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, LinkIcon, MailIcon, TicketIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { eventCount, type Person, type Registration } from "@/lib/people"
+import { personTopics } from "@/lib/topics"
 
 const fmt = (date: string) =>
   parseDate(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
@@ -33,6 +34,7 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
   const dated = p.registrations.filter((r) => r.eventDate)
   const total = eventCount(p)
   const passes = p.registrations.reduce((n, r) => n + r.passes, 0)
+  const topics = personTopics(p, new Map(events.map((e) => [e.id, e])))
 
   return (
     <>
@@ -87,6 +89,32 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
             text={dated[0]?.eventDate ? parseDate(dated[0].eventDate).getFullYear().toString() : "—"}
           />
         </div>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Interests</h3>
+          {topics.length ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Topics of the events they registered for">
+              {topics.map((t) => (
+                <li key={t.topic}>
+                  <Badge variant="outline" className="gap-1.5 font-normal">
+                    {t.topic}
+                    <span className="text-muted-foreground tabular-nums" title={`${t.events} of their events covered this`}>
+                      {t.events}
+                    </span>
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">None of their events have topics yet.</p>
+          )}
+          {p.engines.length > 0 && (
+            <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+              <DatabaseIcon className="size-3.5" />
+              Works with {p.engines.join(", ")}
+            </p>
+          )}
+        </section>
 
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Event timeline</h3>

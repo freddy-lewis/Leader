@@ -12,6 +12,7 @@ import { api } from "@/lib/api"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
+import { personTopics } from "@/lib/topics"
 import { PageHeader } from "@/pages/events-page"
 
 const perEventSeries: DotSeries[] = [
@@ -131,7 +132,11 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       >
         <DotPlot
           series={perEventSeries}
-          labelWidth="13rem"
+          dimension="Event"
+          subDimension="Date"
+          measure="People"
+          legendTitle="Registration"
+          labelWidth="minmax(8rem, 16rem)"
           rows={stats.perEvent.map((e) => ({
             id: e.id,
             label: e.name,
@@ -142,6 +147,23 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <TopList
+          title="Interest by topic"
+          dimension="Topic"
+          description="People who registered for at least one event covering each topic. Tag events on the Events page."
+          data={stats.topics}
+          empty="No event has topics yet."
+        />
+        <TopList
+          title="Engines people use"
+          dimension="Engine"
+          description="What people said they work with on registration forms."
+          data={stats.engines}
+          empty="No guest list asked about engines."
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="How many events people register for"
           description="Number of people by how many events they’ve registered for."
@@ -149,7 +171,9 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         >
           <DotPlot
             series={peopleSeries}
-            labelWidth="5rem"
+            dimension="Events registered for"
+            measure="People"
+            labelWidth="9rem"
             rows={stats.frequency.map((f) => ({
               id: f.label,
               label: `${f.label} ${f.label === "1" ? "event" : "events"}`,
@@ -158,13 +182,14 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           />
         </ChartCard>
 
-        <TopList title="Top organisations" description="People per organisation (10 largest)." data={stats.topOrgs} />
+        <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest)." data={stats.topOrgs} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <TopList title="Top roles" description="People per job title (10 largest)." data={stats.topRoles} />
+        <TopList title="Top roles" dimension="Role" description="People per job title (10 largest)." data={stats.topRoles} />
         <TopList
           title="Most loyal organisations"
+          dimension="Organisation"
           description="Organisations with the most people who came to 2+ events."
           data={stats.loyalOrgs}
         />
@@ -207,7 +232,18 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
       .slice(0, 10)
       .map((o) => ({ label: o.label, people: o.count }))
 
+  const tally = (values: (p: Person) => string[]) => {
+    const counts = new Map<string, number>()
+    for (const p of people) for (const v of new Set(values(p))) counts.set(v, (counts.get(v) ?? 0) + 1)
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([label, n]) => ({ label, people: n }))
+  }
+  const eventsById = new Map(events.map((e) => [e.id, e]))
+
   return {
+    topics: tally((p) => personTopics(p, eventsById).map((t) => t.topic)),
+    engines: tally((p) => p.engines),
     people: people.length,
     eventCount: events.length,
     returningPeople: counts.filter((c) => c >= 2).length,
@@ -302,14 +338,29 @@ function ChartCard({
 }
 
 /** Horizontal bar list for "top N" breakdowns. */
-function TopList({ title, description, data }: { title: string; description: string; data: { label: string; people: number }[] }) {
+function TopList({
+  title,
+  dimension,
+  description,
+  data,
+  empty = "No data for these filters.",
+}: {
+  title: string
+  dimension: string
+  description: string
+  data: { label: string; people: number }[]
+  empty?: string
+}) {
   return (
-    <ChartCard title={title} description={description} table={{ columns: ["Name", "People"], rows: data.map((d) => [d.label, d.people]) }}>
+    <ChartCard title={title} description={description} table={{ columns: [dimension, "People"], rows: data.map((d) => [d.label, d.people]) }}>
       {data.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">No data for these filters.</p>
+        <p className="py-10 text-center text-sm text-muted-foreground">{empty}</p>
       ) : (
         <DotPlot
           series={peopleSeries}
+          dimension={dimension}
+          measure="People"
+          defaultSort="desc"
           rows={data.map((d) => ({ id: d.label, label: d.label, values: { people: d.people } }))}
         />
       )}
