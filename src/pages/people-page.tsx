@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { toast } from "react-toastify"
 import {
   flexRender,
   getCoreRowModel,
@@ -323,6 +324,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     a.download = "people.csv"
     a.click()
     URL.revokeObjectURL(url)
+    toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "person" : "people"} to people.csv`)
   }
 
   const header = (
@@ -389,11 +391,24 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           await api("DELETE", `/people/${p.id}`)
           setSelected(null)
           setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
+          toast.success(
+            <span>
+              {p.name || "That person"} moved to the recycle bin.{" "}
+              <a href={href("/recycle-bin")} className="font-medium underline">
+                Open recycle bin
+              </a>
+            </span>,
+          )
         }}
         onSetSeniority={async (p, seniority) => {
           const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
           setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
           setSelected(updated)
+          toast.success(
+            seniority
+              ? `Seniority set to ${seniority} for ${p.name || "this person"}`
+              : `Seniority for ${p.name || "this person"} is automatic again (${updated.seniority ?? "Not specified"})`,
+          )
         }}
       />
 

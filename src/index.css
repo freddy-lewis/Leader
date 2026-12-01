@@ -131,3 +131,37 @@
     @apply font-sans;
     }
 }
+/* Toasts (react-toastify): use the app's own surfaces, text and status colours,
+   so they follow light/dark mode. Set on .Toastify so they win over the
+   library's own :root defaults, which it injects after this file. */
+.Toastify {
+    --toastify-font-family: var(--font-sans);
+    --toastify-color-light: var(--popover);
+    --toastify-text-color-light: var(--popover-foreground);
+    --toastify-toast-bd-radius: var(--radius-lg);
+    --toastify-toast-min-height: 3.25rem;
+    --toastify-toast-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+    --toastify-color-success: oklch(0.6 0.15 150);
+    --toastify-color-info: var(--chart-1);
+    --toastify-color-warning: oklch(0.75 0.15 75);
+    --toastify-color-error: var(--destructive);
+    --toastify-color-progress-light: var(--muted-foreground);
+    /* The library computes these from the colours above at :root, so set them here too. */
+    --toastify-icon-color-success: var(--toastify-color-success);
+    --toastify-icon-color-info: var(--toastify-color-info);
+    --toastify-icon-color-warning: var(--toastify-color-warning);
+    --toastify-icon-color-error: var(--toastify-color-error);
+    --toastify-color-progress-success: var(--toastify-color-success);
+    --toastify-color-progress-info: var(--toastify-color-info);
+    --toastify-color-progress-warning: var(--toastify-color-warning);
+    --toastify-color-progress-error: var(--toastify-color-error);
+}
+.Toastify__toast {
+    border: 1px solid var(--border);
+    font-size: 0.875rem;
+    line-height: 1.35;
+}
+.Toastify__close-button--light {
+    color: var(--muted-foreground);
+    opacity: 1;
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { ArrowLeftIcon, FileSpreadsheetIcon, Trash2Icon } from "lucide-react"
+import { toast } from "react-toastify"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -99,8 +100,10 @@ function ListIndex({
       })
       setLists((prev) => prev?.map((l) => (l.id === list.id ? updated : l)) ?? null)
       onEventsChanged()
+      const ev = events.find((e) => e.id === updated.eventId)
+      toast.success(ev ? `${list.fileName} is now linked to ${ev.name}` : `${list.fileName} is no longer linked to an event`)
     } catch (e) {
-      setError(`Couldn’t change the event: ${(e as Error).message}`)
+      toast.error(`Couldn’t change the event: ${(e as Error).message}`)
     }
   }
 
@@ -110,8 +113,9 @@ function ListIndex({
       await api("DELETE", `/guest-lists/${list.id}`)
       setLists((prev) => prev?.filter((l) => l.id !== list.id) ?? null)
       onEventsChanged()
+      toast.success(`Guest list deleted: ${list.fileName}`)
     } catch (e) {
-      setError(`Couldn’t delete: ${(e as Error).message}`)
+      toast.error(`Couldn’t delete the guest list: ${(e as Error).message}`)
     }
   }
 
@@ -252,6 +256,7 @@ function ImportStep({
           partners: partners.split(",").map((p) => p.trim()).filter(Boolean),
         })
         eventId = created.id
+        toast.success(`Event created: ${created.name}`)
       }
       const saved = await api<GuestListSummary>("POST", "/guest-lists", {
         fileName: data.fileName,
@@ -259,9 +264,10 @@ function ImportStep({
         rows: data.rows,
         eventId,
       })
+      toast.success(`Guest list saved: ${saved.rowCount.toLocaleString()} rows from ${data.fileName}. People list updated.`)
       onDone(saved.id)
     } catch (e) {
-      setError((e as Error).message)
+      toast.error(`Couldn’t save the guest list: ${(e as Error).message}`)
       setSaving(false)
     }
   }
