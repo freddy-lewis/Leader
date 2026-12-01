@@ -2,6 +2,14 @@ import { useCallback, useEffect, useState } from "react"
 
 import { api } from "@/lib/api"
 
+export interface Speaker {
+  name: string
+  role: string
+  organisation: string
+  /** Talk title; speakers who share a talk have the same title. */
+  talk: string
+}
+
 export interface LeaderEvent {
   id: string
   name: string
@@ -11,6 +19,8 @@ export interface LeaderEvent {
   location: string
   partners: string[]
   topics: string[]
+  lumaUrl: string // the event's Luma page, or ""
+  speakers: Speaker[]
   capacity: number | null
   description: string
   createdAt: string // ISO

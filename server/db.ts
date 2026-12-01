@@ -214,6 +214,13 @@ const migrations: string[] = [
     PRIMARY KEY (key_a, key_b)
   );
   `,
+
+  // v12: an event's Luma page and its speakers
+  // (JSON array of { name, role, organisation, talk }).
+  `
+  ALTER TABLE events ADD COLUMN luma_url TEXT NOT NULL DEFAULT '';
+  ALTER TABLE events ADD COLUMN speakers TEXT NOT NULL DEFAULT '[]';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

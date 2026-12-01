@@ -25,11 +25,41 @@ interface EventRow {
   location: string
   partners: string
   topics: string
+  luma_url: string
+  speakers: string
   capacity: number | null
   description: string
   created_at: string
   list_count?: number
   registrant_count?: number
+}
+
+interface Speaker {
+  name: string
+  role: string
+  organisation: string
+  talk: string
+}
+
+/** Speakers from a request body: an array of { name, role?, organisation?, talk? }. Undefined when absent. */
+function parseSpeakers(v: unknown): string | undefined {
+  if (v === undefined) return undefined
+  if (!Array.isArray(v)) throw new HttpError(400, "speakers must be an array.")
+  const speakers: Speaker[] = v.map((s) => {
+    if (!s || typeof s !== "object") throw new HttpError(400, "Each speaker must be an object.")
+    const o = s as Record<string, unknown>
+    return { name: str(o.name), role: str(o.role), organisation: str(o.organisation), talk: str(o.talk) }
+  })
+  if (speakers.some((s) => !s.name)) throw new HttpError(400, "Every speaker needs a name.")
+  return JSON.stringify(speakers)
+}
+
+/** A Luma event link, or "" to clear it. Undefined when absent. */
+function parseLumaUrl(v: unknown): string | undefined {
+  if (v === undefined) return undefined
+  const url = str(v)
+  if (url && !/^https:\/\/(lu\.ma|luma\.com)\/[\w/-]+$/i.test(url)) throw new HttpError(400, "Luma link must look like https://luma.com/abc123.")
+  return url
 }
 
 const splitList = (v: string) => (v ? v.split(",").map((p) => p.trim()).filter(Boolean) : [])
@@ -47,6 +77,8 @@ const toEvent = (r: EventRow) => ({
   location: r.location,
   partners: splitList(r.partners),
   topics: splitList(r.topics),
+  lumaUrl: r.luma_url,
+  speakers: JSON.parse(r.speakers) as Speaker[],
   capacity: r.capacity,
   description: r.description,
   createdAt: r.created_at,
@@ -108,6 +140,9 @@ function parseEvent(body: Record<string, unknown>) {
     topics,
     capacity,
     description: str(body.description),
+    // null = leave as it is when updating (older clients don't send these)
+    luma_url: parseLumaUrl(body.lumaUrl) ?? null,
+    speakers: parseSpeakers(body.speakers) ?? null,
   }
 }
 
@@ -116,9 +151,9 @@ export function createEvent(body: Record<string, unknown>) {
   const fields = parseEvent(body)
   const guestIds = body.guestIds === undefined ? [] : parseGuestIds(body.guestIds)
   db.prepare(
-    `INSERT INTO events (id, name, date, start_time, end_time, location, partners, topics, capacity, description, created_at)
-     VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :topics, :capacity, :description, :created_at)`,
-  ).run({ id, ...fields, created_at: new Date().toISOString() })
+    `INSERT INTO events (id, name, date, start_time, end_time, location, partners, topics, capacity, description, luma_url, speakers, created_at)
+     VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :topics, :capacity, :description, :luma_url, :speakers, :created_at)`,
+  ).run({ id, ...fields, luma_url: fields.luma_url ?? "", speakers: fields.speakers ?? "[]", created_at: new Date().toISOString() })
   if (guestIds.length) setInvites(id, guestIds)
   return getEvent(id)
 }
@@ -145,7 +180,8 @@ export function updateEvent(id: string, body: Record<string, unknown>) {
   const { changes } = db
     .prepare(
       `UPDATE events SET name = :name, date = :date, start_time = :start_time, end_time = :end_time,
-         location = :location, partners = :partners, topics = :topics, capacity = :capacity, description = :description
+         location = :location, partners = :partners, topics = :topics, capacity = :capacity, description = :description,
+         luma_url = COALESCE(:luma_url, luma_url), speakers = COALESCE(:speakers, speakers)
        WHERE id = :id`,
     )
     .run({ id, ...parseEvent(body) })

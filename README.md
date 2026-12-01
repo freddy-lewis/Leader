@@ -6,6 +6,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
 
 - **Sidebar navigation:** All events, Create event, People master list, Guest list, Analytics (Check-in, Email guests and Settings are placeholders marked "Soon")
 - **Events:** create (with partners and topics), tag topics on existing events, list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
+- **Event page:** click an event to see its details, Luma link, topics, speakers (grouped by talk, editable, with the Luma link) and attendees: registered, first-time and returning counts, a status breakdown, a searchable attendee table that opens each person's panel, and CSV export.
 - **Guests to invite:** when creating an event, or from an event's menu (Add / Edit guests), build an invite list from the People master list. Filter by the guest lists people were on, their interests (with a one-click "Match this event's topics"), and seniority; filters of different kinds narrow each other, and several values in one filter widen it. Add the matches, remove anyone one by one, and export the list as a CSV for Luma. Picks are stored by email and LinkedIn, so they survive people rebuilds. People with neither can't be picked.
 - **Guest lists:** import a `.csv` and link it to an event. Event details written above the header row (title, `Date:`, `Venue:`, `Partner:`) are read automatically and pre-fill a new event. A list's event can be changed later.
   - **Import review:** before a list is saved, Leader shows how it matches the master list: people already on it (by email or LinkedIn), new people, and people in the recycle bin (skipped). It flags *possible duplicates* (same first and last name as someone on the list, but a different email or LinkedIn) for you to mark as the same person or different people, and *changed details* (a new organisation or job title, when this event is the person's latest) to accept or keep as they are. Nothing is saved until you choose Save. "Same person" is remembered (`person_links`), and "Keep current" holds that value until a later import's review accepts a new one.
@@ -69,7 +70,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/guest-lists/preview` | Review a list before importing (saves nothing): `{ header, rows, eventId? \| eventDate? }` |
 | GET | `/api/guest-lists/:id` | One list with all rows |
 | DELETE | `/api/guest-lists/:id` | Delete a list and its guests |
-| PATCH | `/api/events/:id` | Update an event |
+| PATCH | `/api/events/:id` | Update an event (`lumaUrl` and `speakers: [{ name, role, organisation, talk }]` are kept as they are when left out) |
 | PATCH | `/api/guest-lists/:id` | Link a list to an event: `{ eventId }` (or `null`) |
 | GET | `/api/people` | Master list of people with emails, LinkedIn, registrations, engines and seniority |
 | DELETE | `/api/people/:id` | Move a person to the recycle bin |
