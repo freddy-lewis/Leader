@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table"
 import { DataTable } from "@/components/data-table"
 import { UploadZone } from "@/components/upload-zone"
+import { ImportReview, reviewBody, type ImportPreview, type ReviewDecisions } from "@/components/import-review"
 import { api } from "@/lib/api"
 import type { Dataset } from "@/lib/csv"
 import { formatEventDate, type LeaderEvent } from "@/lib/events"
@@ -238,13 +239,31 @@ function ImportStep({
   const [partners, setPartners] = useState(meta?.partners.join(", ") ?? "")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Step two: how the list matches the master list, and what to check before saving.
+  const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [decisions, setDecisions] = useState<ReviewDecisions>({ merges: new Map(), keep: new Set() })
 
-  async function save() {
+  async function review() {
     setError(null)
     if (choice === NEW_EVENT && !name.trim()) {
       setError("Give the new event a name.")
       return
     }
+    setSaving(true)
+    try {
+      const where =
+        choice === NEW_EVENT ? { eventDate: date || null } : choice === NO_EVENT ? {} : { eventId: choice }
+      setPreview(await api<ImportPreview>("POST", "/guest-lists/preview", { header: data.header, rows: data.rows, ...where }))
+      setDecisions({ merges: new Map(), keep: new Set() })
+    } catch (e) {
+      toast.error(`Couldn’t review the guest list: ${(e as Error).message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function save() {
+    if (!preview) return
     setSaving(true)
     try {
       let eventId: string | null = choice === NO_EVENT ? null : choice
@@ -263,8 +282,16 @@ function ImportStep({
         header: data.header,
         rows: data.rows,
         eventId,
+        review: reviewBody(preview, decisions),
       })
-      toast.success(`Guest list saved: ${saved.rowCount.toLocaleString()} rows from ${data.fileName}. People list updated.`)
+      const merged = decisions.merges.size
+      const kept = decisions.keep.size
+      toast.success(
+        `Guest list saved: ${saved.rowCount.toLocaleString()} rows from ${data.fileName}. People list updated` +
+          (merged ? `, ${merged} ${merged === 1 ? "duplicate" : "duplicates"} merged` : "") +
+          (kept ? `, ${kept} current ${kept === 1 ? "detail" : "details"} kept` : "") +
+          ".",
+      )
       onDone(saved.id)
     } catch (e) {
       toast.error(`Couldn’t save the guest list: ${(e as Error).message}`)
@@ -280,69 +307,92 @@ function ImportStep({
           <span className="truncate">{data.fileName}</span>
         </CardTitle>
         <CardDescription>
-          {data.rows.length.toLocaleString()} rows, {data.header.length} columns.{" "}
-          {meta ? "Event details were found at the top of the file." : "Which event is this list from?"}
+          {preview
+            ? `Review before saving${choice === NEW_EVENT ? ` to the new event “${name.trim()}”` : choice === NO_EVENT ? "" : ` to ${events.find((e) => e.id === choice)?.name ?? "the event"}`}. Nothing is saved until you choose Save.`
+            : `${data.rows.length.toLocaleString()} rows, ${data.header.length} columns. ${meta ? "Event details were found at the top of the file." : "Which event is this list from?"}`}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="event-choice">Event</Label>
-          <Select value={choice} onValueChange={setChoice}>
-            <SelectTrigger id="event-choice" className="w-full sm:w-96">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NEW_EVENT}>Create a new event…</SelectItem>
-              <SelectItem value={NO_EVENT}>
-                <span className="text-muted-foreground">Don’t link to an event</span>
-              </SelectItem>
-              {events.length > 0 && <SelectSeparator />}
-              {events.map((e) => (
-                <SelectItem key={e.id} value={e.id}>
-                  {eventLabel(e)}
+      {preview ? (
+        <CardContent>
+          <ImportReview preview={preview} decisions={decisions} onChange={setDecisions} />
+        </CardContent>
+      ) : (
+        <CardContent className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="event-choice">Event</Label>
+            <Select value={choice} onValueChange={setChoice}>
+              <SelectTrigger id="event-choice" className="w-full sm:w-96">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NEW_EVENT}>Create a new event…</SelectItem>
+                <SelectItem value={NO_EVENT}>
+                  <span className="text-muted-foreground">Don’t link to an event</span>
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {choice === NEW_EVENT && (
-          <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="new-name">Event name</Label>
-              <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="new-date">
-                Date <span className="font-normal text-muted-foreground">Leave empty if unknown</span>
-              </Label>
-              <Input id="new-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="new-venue">Venue</Label>
-              <Input id="new-venue" value={venue} onChange={(e) => setVenue(e.target.value)} />
-            </div>
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="new-partners">
-                Partners <span className="font-normal text-muted-foreground">Comma-separated</span>
-              </Label>
-              <Input id="new-partners" value={partners} onChange={(e) => setPartners(e.target.value)} />
-            </div>
+                {events.length > 0 && <SelectSeparator />}
+                {events.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {eventLabel(e)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </CardContent>
+
+          {choice === NEW_EVENT && (
+            <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="new-name">Event name</Label>
+                <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-date">
+                  Date <span className="font-normal text-muted-foreground">Leave empty if unknown</span>
+                </Label>
+                <Input id="new-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-venue">Venue</Label>
+                <Input id="new-venue" value={venue} onChange={(e) => setVenue(e.target.value)} />
+              </div>
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor="new-partners">
+                  Partners <span className="font-normal text-muted-foreground">Comma-separated</span>
+                </Label>
+                <Input id="new-partners" value={partners} onChange={(e) => setPartners(e.target.value)} />
+              </div>
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </CardContent>
+      )}
       <CardFooter className="justify-end gap-2">
-        <Button variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button onClick={save} disabled={saving}>
-          {saving ? "Saving…" : "Save guest list"}
-        </Button>
+        {preview ? (
+          <>
+            <Button variant="outline" className="mr-auto" onClick={() => setPreview(null)} disabled={saving}>
+              Back
+            </Button>
+            <Button variant="outline" onClick={onCancel} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? "Saving…" : "Save guest list"}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onCancel} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={review} disabled={saving}>
+              {saving ? "Checking…" : "Review import"}
+            </Button>
+          </>
+        )}
       </CardFooter>
     </Card>
   )

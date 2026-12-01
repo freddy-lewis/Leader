@@ -63,14 +63,16 @@ export default function App() {
 
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">
             {route === "/events" && (
-              <EventsPage events={events} loading={loading} error={error} onRetry={reload} onUpdate={updateEvent} onDelete={deleteEvent} />
+              <EventsPage events={events} loading={loading} error={error} onRetry={reload} onUpdate={updateEvent} onDelete={deleteEvent} onGuestsSaved={reload} />
             )}
             {route === "/events/new" && (
               <CreateEventPage
                 events={events}
                 onCreate={async (e) => {
                   await addEvent(e)
-                  toast.success(`Event created: ${e.name}`)
+                  toast.success(
+                    `Event created: ${e.name}${e.guestIds.length ? ` with ${e.guestIds.length.toLocaleString()} ${e.guestIds.length === 1 ? "guest" : "guests"} to invite` : ""}`,
+                  )
                   navigate("/events")
                 }}
               />

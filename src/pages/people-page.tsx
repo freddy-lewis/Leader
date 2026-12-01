@@ -49,9 +49,9 @@ import {
 import { FacetFilter } from "@/components/facet-filter"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
-import { toCSV } from "@/lib/csv"
+import { downloadCsv, toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, buildFacet, countValues, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
@@ -68,14 +68,6 @@ const textSort = (a: string, b: string) => {
 }
 
 /** Count how many people have each value of a multi-valued field, most common first. */
-function countValues(people: Person[], values: (p: Person) => string[]): FacetOption[] {
-  const counts = new Map<string, number>()
-  for (const p of people) for (const v of new Set(values(p))) counts.set(v, (counts.get(v) ?? 0) + 1)
-  return [...counts.entries()]
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-}
-
 const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[] => [
   {
     id: "name",
@@ -318,12 +310,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "seniority", "org_type"],
       rows,
     )
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }))
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "people.csv"
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv("people.csv", csv)
     toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "person" : "people"} to people.csv`)
   }
 

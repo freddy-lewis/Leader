@@ -136,6 +136,52 @@ function parseEngines(value: string): string[] {
     .map((v) => ENGINE_SPELLING[v.toLowerCase().replace(/\s+/g, "")] ?? v)
 }
 
+/**
+ * Read one guest list's rows into entries, the same way for imports and
+ * previews. Rows whose status isn't a registration are skipped; rows for
+ * people in the recycle bin are skipped and counted.
+ */
+function entriesFrom(listId: string, header: string[], rows: string[][], excluded: Set<string>) {
+  const c = detectColumns(header)
+  const entries: Entry[] = []
+  let removed = 0
+  for (const r of rows) {
+    const at = (i: number) => (i >= 0 ? clean(r[i]) : "")
+
+    const status = at(c.status).toLowerCase() || "registered"
+    if (EXCLUDED_STATUSES.has(status)) continue
+
+    const name = at(c.name) || [at(c.firstName), at(c.lastName)].filter(Boolean).join(" ")
+    const rawEmail = at(c.email)
+    const email = rawEmail.includes("@") ? rawEmail.toLowerCase() : ""
+    const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
+
+    const keys = [email && `e:${email}`, linkedin && `l:${linkedin}`].filter(Boolean)
+    if (keys.some((k) => excluded.has(k))) {
+      removed++ // removed from the master list
+      continue
+    }
+    if (!keys.length) {
+      if (!name) continue
+      keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
+    }
+    entries.push({
+      listId,
+      keys,
+      name,
+      email: rawEmail.includes("@") ? rawEmail : "",
+      linkedin,
+      organisation: at(c.organisation),
+      role: at(c.role),
+      status,
+      engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
+      experience: at(c.experience),
+      roleArea: at(c.roleArea),
+    })
+  }
+  return { entries, removed }
+}
+
 export function rebuildPeople() {
   // Oldest first, so later events overwrite name / organisation / role.
   // Undated events (e.g. "Miscellaneous") count as oldest; lists not linked to an
@@ -154,41 +200,18 @@ export function rebuildPeople() {
   const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
 
   for (const list of lists) {
-    const c = detectColumns(JSON.parse(list.columns) as string[])
-    for (const g of guestRows.all(list.id) as { values: string }[]) {
-      const r = JSON.parse(g.values) as string[]
-      const at = (i: number) => (i >= 0 ? clean(r[i]) : "")
-
-      const status = at(c.status).toLowerCase() || "registered"
-      if (EXCLUDED_STATUSES.has(status)) continue
-
-      const name = at(c.name) || [at(c.firstName), at(c.lastName)].filter(Boolean).join(" ")
-      const rawEmail = at(c.email)
-      const email = rawEmail.includes("@") ? rawEmail.toLowerCase() : ""
-      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
-
-      const keys = [email && `e:${email}`, linkedin && `l:${linkedin}`].filter(Boolean)
-      if (keys.some((k) => excluded.has(k))) continue // removed from the master list
-      if (!keys.length) {
-        if (!name) continue
-        keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
-      }
-      keys.forEach((k) => uf.union(keys[0], k))
-      entries.push({
-        listId: list.id,
-        keys,
-        name,
-        email: rawEmail.includes("@") ? rawEmail : "",
-        linkedin,
-        organisation: at(c.organisation),
-        role: at(c.role),
-        status,
-        engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
-        experience: at(c.experience),
-        roleArea: at(c.roleArea),
-      })
+    const rows = (guestRows.all(list.id) as { values: string }[]).map((g) => JSON.parse(g.values) as string[])
+    for (const e of entriesFrom(list.id, JSON.parse(list.columns) as string[], rows, excluded).entries) {
+      e.keys.forEach((k) => uf.union(e.keys[0], k))
+      entries.push(e)
     }
   }
+
+  // People confirmed by hand to be the same person. Only keys that are in use
+  // are joined, so a link never brings back someone in the recycle bin.
+  const inUse = new Set(entries.flatMap((e) => e.keys))
+  for (const l of db.prepare("SELECT key_a, key_b FROM person_links").all() as { key_a: string; key_b: string }[])
+    if (inUse.has(l.key_a) && inUse.has(l.key_b)) uf.union(l.key_a, l.key_b)
 
   // Group entries into people.
   const groups = new Map<string, Entry[]>()
@@ -372,6 +395,201 @@ export function purgeRemoved(removedId: string) {
   return { name: removed.name, rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
 }
 
+// ---------- Event invites ----------
+
+/** Identity keys of everyone on the master list, by person id. */
+function keysByPerson() {
+  const keys = new Map<string, string[]>()
+  const add = (id: string, k: string) => keys.set(id, [...(keys.get(id) ?? []), k])
+  for (const r of db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[])
+    add(r.person_id, `e:${r.email}`)
+  for (const r of db.prepare("SELECT id, linkedin FROM people WHERE linkedin != ''").all() as { id: string; linkedin: string }[])
+    add(r.id, `l:${r.linkedin}`)
+  return keys
+}
+
+/** Ids of the people invited to each event (or one event), resolved from stored keys. */
+export function invitedIds(eventId?: string) {
+  const rows = (
+    eventId
+      ? db.prepare("SELECT event_id, key FROM event_invites WHERE event_id = ?").all(eventId)
+      : db.prepare("SELECT event_id, key FROM event_invites").all()
+  ) as { event_id: string; key: string }[]
+  const byEvent = new Map<string, Set<string>>()
+  for (const r of rows) byEvent.set(r.event_id, (byEvent.get(r.event_id) ?? new Set()).add(r.key))
+  const result = new Map<string, string[]>()
+  if (!byEvent.size) return result
+  for (const [personId, keys] of keysByPerson())
+    for (const [ev, invited] of byEvent)
+      if (keys.some((k) => invited.has(k))) result.set(ev, [...(result.get(ev) ?? []), personId])
+  return result
+}
+
+/** Replace an event's invite list with these people. Unknown ids are ignored. */
+export function setInvites(eventId: string, personIds: unknown) {
+  if (!Array.isArray(personIds) || !personIds.every((id) => typeof id === "string")) {
+    throw new Error("guestIds must be an array of person ids.")
+  }
+  const keys = keysByPerson()
+  const now = new Date().toISOString()
+  tx(() => {
+    db.prepare("DELETE FROM event_invites WHERE event_id = ?").run(eventId)
+    const ins = db.prepare("INSERT OR IGNORE INTO event_invites (event_id, key, added_at) VALUES (?, ?, ?)")
+    for (const id of new Set(personIds as string[])) for (const k of keys.get(id) ?? []) ins.run(eventId, k, now)
+  })
+  return invitedIds(eventId).get(eventId) ?? []
+}
+
+// ---------- Import review ----------
+
+/** "Shubham Satish Baldava" → "shubham baldava": first and last word, for spotting possible duplicates. */
+export function nameKey(name: string) {
+  const words = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+  return words.length < 2 ? "" : `${words[0]} ${words[words.length - 1]}`
+}
+
+const sameText = (a: string, b: string) =>
+  a.toLowerCase().replace(/\s+/g, " ").replace(/[.,;:]+$/, "").trim() === b.toLowerCase().replace(/\s+/g, " ").replace(/[.,;:]+$/, "").trim()
+
+type Listed = ReturnType<typeof listPeople>[number]
+const brief = (p: Listed) => ({
+  id: p.id,
+  name: p.name,
+  emails: p.emails,
+  linkedin: p.linkedin,
+  organisation: p.organisation,
+  role: p.role,
+  events: new Set(p.registrations.map((r) => r.eventId ?? r.listId)).size,
+  lastEvent: p.registrations.at(-1)?.eventName ?? p.registrations.at(-1)?.fileName ?? null,
+})
+
+/**
+ * What importing a guest list would do to the master list, without saving
+ * anything: who is already on it (matched by email or LinkedIn), who is new,
+ * who has the same name as someone already there but a different email
+ * (a possible duplicate), and whose organisation or job title would change.
+ *
+ * eventDate is the date of the event the list belongs to (null if undated,
+ * undefined if the list won't be linked to an event, which counts as today).
+ * Changes are only reported when this event is the person's latest, since
+ * details come from each person's most recent event.
+ */
+export function previewImport(header: string[], rows: string[][], eventDate: string | null | undefined) {
+  const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
+  const { entries, removed } = entriesFrom("new", header, rows, excluded)
+
+  // Rows for one person (several passes, or work + personal email) become one group.
+  const uf = new UnionFind()
+  for (const e of entries) e.keys.forEach((k) => uf.union(e.keys[0], k))
+  const groups = new Map<string, Entry[]>()
+  for (const e of entries) groups.set(uf.find(e.keys[0]), [...(groups.get(uf.find(e.keys[0])) ?? []), e])
+
+  const people = listPeople()
+  const byId = new Map(people.map((p) => [p.id, p]))
+  const personByKey = new Map<string, string>()
+  for (const [id, keys] of keysByPerson()) for (const k of keys) personByKey.set(k, id)
+  for (const p of people) if (!p.emails.length && !p.linkedin) personByKey.set(`n:${p.name.toLowerCase()}`, p.id)
+  const byName = new Map<string, Listed[]>()
+  for (const p of people) {
+    const k = nameKey(p.name)
+    if (k) byName.set(k, [...(byName.get(k) ?? []), p])
+  }
+
+  const thisDate = eventDate === undefined ? new Date().toISOString().slice(0, 10) : (eventDate ?? "0000-00-00")
+  const latest = (p: Listed) => p.registrations.reduce((d, r) => (r.eventDate && r.eventDate > d ? r.eventDate : d), "0000-00-00")
+  const last = (g: Entry[], f: "name" | "email" | "linkedin" | "organisation" | "role") => {
+    for (let i = g.length - 1; i >= 0; i--) if (g[i][f]) return g[i][f]
+    return ""
+  }
+
+  let matched = 0
+  let merging = 0
+  let fresh = 0
+  const possible: object[] = []
+  const changes: object[] = []
+
+  for (const g of groups.values()) {
+    const keys = [...new Set(g.flatMap((e) => e.keys))]
+    const ids = [...new Set(keys.map((k) => personByKey.get(k)).filter((id): id is string => !!id))]
+    const incoming = {
+      name: last(g, "name"),
+      email: last(g, "email"),
+      linkedin: last(g, "linkedin") ? `https://www.linkedin.com/in/${last(g, "linkedin")}` : "",
+      organisation: last(g, "organisation"),
+      role: last(g, "role"),
+    }
+    if (ids.length) {
+      matched++
+      if (ids.length > 1) merging++
+      const p = byId.get(ids[0])!
+      if (thisDate >= latest(p)) {
+        for (const field of ["organisation", "role"] as const) {
+          const next = incoming[field]
+          if (next && p[field] && !sameText(next, p[field])) {
+            changes.push({ personId: p.id, name: p.name || incoming.name, field, current: p[field], incoming: next })
+          }
+        }
+      }
+      continue
+    }
+    const candidates = byName.get(nameKey(incoming.name)) ?? []
+    if (candidates.length) possible.push({ key: keys[0], incoming, candidates: candidates.slice(0, 5).map(brief) })
+    else fresh++
+  }
+
+  return { rows: rows.length, people: groups.size, matched, merging, new: fresh, removed, possible, changes }
+}
+
+/**
+ * Apply the decisions made in an import review, before the list is saved:
+ * - merges: a new person (by one of their identity keys) is the same as an existing person;
+ * - keep: keep an existing person's current organisation or job title;
+ * - accept: use the new answer (clears an earlier "keep").
+ */
+export function applyReview(review: unknown) {
+  if (review === undefined || review === null) return
+  const r = review as { merges?: unknown; keep?: unknown; accept?: unknown }
+  const pairs = (v: unknown, a: string, b: string) => {
+    if (v === undefined) return []
+    if (!Array.isArray(v) || !v.every((x) => x && typeof x[a] === "string" && typeof x[b] === "string")) {
+      throw new Error(`review.${a === "key" ? "merges" : "keep/accept"} is malformed.`)
+    }
+    return v as Record<string, string>[]
+  }
+  const merges = pairs(r.merges, "key", "personId")
+  const keep = pairs(r.keep, "personId", "field")
+  const accept = pairs(r.accept, "personId", "field")
+  for (const x of [...keep, ...accept]) if (x.field !== "organisation" && x.field !== "role") throw new Error("field must be organisation or role.")
+
+  const keys = keysByPerson()
+  const current = new Map(listPeople().map((p) => [p.id, p]))
+  const now = new Date().toISOString()
+  tx(() => {
+    const link = db.prepare("INSERT OR IGNORE INTO person_links (key_a, key_b, created_at) VALUES (?, ?, ?)")
+    for (const m of merges) {
+      const target = keys.get(m.personId)?.[0]
+      if (target && m.key !== target) link.run(m.key, target, now)
+    }
+    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
+    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
+    for (const k of keep) {
+      const value = current.get(k.personId)?.[k.field as "organisation" | "role"]
+      if (!value) continue
+      for (const key of keys.get(k.personId) ?? []) {
+        del.run(key, k.field)
+        ins.run(key, k.field, value, now)
+      }
+    }
+    for (const a of accept) for (const key of keys.get(a.personId) ?? []) del.run(key, a.field)
+  })
+}
+
 // ---------- Per-person overrides ----------
 
 /** Set (or clear, with null) a person's seniority by hand. Applies to this person only. */
@@ -439,7 +657,29 @@ export function listPeople() {
   const emailsBy = new Map<string, string[]>()
   for (const e of emails) emailsBy.set(e.person_id, [...(emailsBy.get(e.person_id) ?? []), e.email])
 
-  const regsBy = new Map<string, object[]>()
+  // Values set by hand for one person, by identity key and field.
+  const overrides = new Map<string, Map<string, string>>()
+  for (const r of db.prepare("SELECT key, field, value FROM person_overrides").all() as { key: string; field: string; value: string }[])
+    overrides.set(r.field, (overrides.get(r.field) ?? new Map()).set(r.key, r.value))
+  const overrideOf = (p: { id: string; linkedin: string }, field: string) => {
+    const byKey = overrides.get(field)
+    if (!byKey) return null
+    for (const k of [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]) {
+      const v = byKey.get(k)
+      if (v) return v
+    }
+    return null
+  }
+  // Organisation / job title kept by hand (e.g. "Keep current" in an import review) win over the latest answer.
+  for (const p of people) {
+    p.organisation = overrideOf(p, "organisation") ?? p.organisation
+    p.role = overrideOf(p, "role") ?? p.role
+  }
+
+  const regsBy = new Map<
+    string,
+    { listId: string; fileName: string; eventId: string | null; eventName: string | null; eventDate: string | null; status: string; passes: number }[]
+  >()
   for (const r of regs) {
     regsBy.set(r.person_id, [
       ...(regsBy.get(r.person_id) ?? []),
@@ -471,18 +711,7 @@ export function listPeople() {
   const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
 
   // Seniority set by hand for one person wins over the job-title classification.
-  const overrides = new Map(
-    (db.prepare("SELECT key, value FROM person_overrides WHERE field = 'seniority'").all() as { key: string; value: string }[]).map(
-      (r) => [r.key, r.value],
-    ),
-  )
-  const seniorityOverride = (p: { id: string; linkedin: string }) => {
-    for (const k of [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]) {
-      const v = overrides.get(k)
-      if (v) return v
-    }
-    return null
-  }
+  const seniorityOverride = (p: { id: string; linkedin: string }) => overrideOf(p, "seniority")
 
   /**
    * Automatic seniority. The whole-person answer (title + years in data +

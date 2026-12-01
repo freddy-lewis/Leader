@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { CalendarPlusIcon, HandshakeIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UsersIcon } from "lucide-react"
+import { CalendarPlusIcon, DownloadIcon, HandshakeIcon, MailPlusIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,6 +21,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { TopicPicker } from "@/components/topic-picker"
+import { GuestPicker } from "@/components/guest-picker"
+import { api } from "@/lib/api"
+import { downloadCsv, toCSV } from "@/lib/csv"
+import { usePeople } from "@/lib/people"
 import { formatEventDate, parseDate, todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
 import { allTopics } from "@/lib/topics"
 import { href } from "@/lib/router"
@@ -34,6 +38,7 @@ export function EventsPage({
   onRetry,
   onUpdate,
   onDelete,
+  onGuestsSaved,
 }: {
   events: LeaderEvent[]
   loading: boolean
@@ -41,9 +46,12 @@ export function EventsPage({
   onRetry: () => void
   onUpdate: (id: string, e: NewEvent) => Promise<unknown>
   onDelete: (id: string) => Promise<void>
+  /** Called after an event's invite list is saved, to refresh counts. */
+  onGuestsSaved: () => void
 }) {
   const [filter, setFilter] = useState<Filter>("upcoming")
   const [editing, setEditing] = useState<LeaderEvent | null>(null)
+  const [guestsFor, setGuestsFor] = useState<LeaderEvent | null>(null)
   const today = todayISO()
 
   // Undated events (e.g. "Miscellaneous events") sort as the oldest past events.
@@ -102,11 +110,23 @@ export function EventsPage({
           ) : (
             <div className="grid gap-3">
               {shown.map((e) => (
-                <EventRow key={e.id} event={e} isPast={isPast(e)} onEditTopics={setEditing} onDelete={onDelete} />
+                <EventRow key={e.id} event={e} isPast={isPast(e)} onEditTopics={setEditing} onEditGuests={setGuestsFor} onDelete={onDelete} />
               ))}
             </div>
           )}
         </>
+      )}
+
+      {guestsFor && (
+        <GuestsDialog
+          event={guestsFor}
+          events={events}
+          onClose={() => setGuestsFor(null)}
+          onSaved={() => {
+            setGuestsFor(null)
+            onGuestsSaved()
+          }}
+        />
       )}
 
       <TopicsDialog
@@ -182,15 +202,103 @@ function TopicsDialog({
   )
 }
 
+/** Pick the people to invite to an existing event, and export them as a CSV. */
+function GuestsDialog({
+  event,
+  events,
+  onClose,
+  onSaved,
+}: {
+  event: LeaderEvent
+  events: LeaderEvent[]
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const { people, error: peopleError } = usePeople()
+  const [guests, setGuests] = useState<Set<string> | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    api<string[]>("GET", `/events/${event.id}/guests`)
+      .then((ids) => !cancelled && setGuests(new Set(ids)))
+      .catch((e: Error) => !cancelled && setLoadError(e.message))
+    return () => {
+      cancelled = true
+    }
+  }, [event.id])
+
+  const error = peopleError ?? loadError
+  const ready = people && guests
+
+  function exportCsv() {
+    if (!people || !guests) return
+    const rows = people
+      .filter((p) => guests.has(p.id))
+      .map((p) => [p.name, p.email, p.organisation, p.role, p.seniority ?? "", p.linkedin])
+    downloadCsv(`${event.name} - guests.csv`, toCSV(["name", "email", "organisation", "role", "seniority", "linkedin"], rows))
+    toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "guest" : "guests"}`)
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Guests to invite</DialogTitle>
+          <DialogDescription>
+            People from your master list to invite to {event.name}. Export them as a CSV to import into Luma.
+          </DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+        ) : ready ? (
+          <GuestPicker people={people} events={events} eventTopics={event.topics} value={guests} onChange={setGuests} />
+        ) : (
+          <p className="py-8 text-center text-sm text-muted-foreground">Loading people…</p>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" className="sm:mr-auto" disabled={!guests?.size} onClick={exportCsv}>
+            <DownloadIcon />
+            Export CSV
+          </Button>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!ready || saving}
+            onClick={async () => {
+              if (!guests) return
+              setSaving(true)
+              try {
+                const updated = await api<LeaderEvent>("PUT", `/events/${event.id}/guests`, { guestIds: [...guests] })
+                toast.success(`Guests saved for ${event.name}: ${updated.inviteCount.toLocaleString()} to invite`)
+                onSaved()
+              } catch (err) {
+                toast.error(`Couldn’t save the guests: ${(err as Error).message}`)
+                setSaving(false)
+              }
+            }}
+          >
+            {saving ? "Saving…" : "Save guests"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function EventRow({
   event,
   isPast,
   onEditTopics,
+  onEditGuests,
   onDelete,
 }: {
   event: LeaderEvent
   isPast: boolean
   onEditTopics: (e: LeaderEvent) => void
+  onEditGuests: (e: LeaderEvent) => void
   onDelete: (id: string) => Promise<void>
 }) {
   const date = event.date ? parseDate(event.date) : null
@@ -231,6 +339,12 @@ function EventRow({
                 {event.registrantCount.toLocaleString()} registered
               </span>
             )}
+            {event.inviteCount > 0 && (
+              <span className="flex items-center gap-1">
+                <MailPlusIcon className="size-3.5" />
+                {event.inviteCount.toLocaleString()} to invite
+              </span>
+            )}
             {event.partners.length > 0 && (
               <span className="flex items-center gap-1">
                 <HandshakeIcon className="size-3.5" />
@@ -265,6 +379,10 @@ function EventRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => onEditGuests(event)}>
+              <UserPlusIcon />
+              {event.inviteCount > 0 ? "Edit guests" : "Add guests"}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onEditTopics(event)}>
               <TagsIcon />
               Edit topics
