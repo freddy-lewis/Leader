@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { MIN_CONFIDENCE, normalise } from "./classify.ts"
+import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -58,6 +58,8 @@ interface ColumnMap {
   linkedin: number
   status: number
   engines: number
+  experience: number
+  roleArea: number
 }
 
 /** Work out which columns hold which fields from the header names. */
@@ -75,10 +77,13 @@ export function detectColumns(header: string[]): ColumnMap {
     lastName: find(/^last[ _-]?name$/i, /^surname$/i, /^family[ _-]?name$/i),
     email: find(/^e-?mail( address| id)?$/i, /e-?mail/i),
     organisation: find(/compan(y|ies)(?!.*(website|linkedin|description))/i, /organi[sz]ation/i, /employer/i, /^org$/i, /institution|college|university/i),
-    role: find(/job[ _-]?title/i, /designation/i, /\brole\b/i, /position/i, /occupation/i, /^title$/i),
+    // "Which best describes your role?" is a role area (e.g. "Data Engineering"), not a job title.
+    role: find(/job[ _-]?title/i, /designation/i, /^(?!.*best describes).*\brole\b/i, /position/i, /occupation/i, /^title$/i),
     linkedin: find(/^(what is your )?linked\s*in( profile| url)?\??$/i, /linked\s*in(?!.*compan)/i),
     status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
     engines: find(/engines?\b/i, /warehouses?\b/i),
+    experience: find(/how long.*(working|data)/i, /\byoe\b/i, /years? of experience/i, /\bexperience\b/i),
+    roleArea: find(/best describes your role/i, /role (area|category|type)/i),
   }
 }
 
@@ -114,6 +119,8 @@ interface Entry {
   role: string
   status: string
   engines: string[]
+  experience: string
+  roleArea: string
 }
 
 // Engine answers that say nothing about a specific engine.
@@ -144,6 +151,7 @@ export function rebuildPeople() {
 
   const entries: Entry[] = []
   const uf = new UnionFind()
+  const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
 
   for (const list of lists) {
     const c = detectColumns(JSON.parse(list.columns) as string[])
@@ -160,6 +168,7 @@ export function rebuildPeople() {
       const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
 
       const keys = [email && `e:${email}`, linkedin && `l:${linkedin}`].filter(Boolean)
+      if (keys.some((k) => excluded.has(k))) continue // removed from the master list
       if (!keys.length) {
         if (!name) continue
         keys.push(`n:${name.toLowerCase()}`) // last resort: match on name alone
@@ -175,6 +184,8 @@ export function rebuildPeople() {
         role: at(c.role),
         status,
         engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
+        experience: at(c.experience),
+        roleArea: at(c.roleArea),
       })
     }
   }
@@ -198,7 +209,7 @@ export function rebuildPeople() {
   const usedIds = new Set<string>()
   const now = new Date().toISOString()
 
-  const lastNonEmpty = (group: Entry[], field: "name" | "email" | "linkedin" | "organisation" | "role") => {
+  const lastNonEmpty = (group: Entry[], field: "name" | "email" | "linkedin" | "organisation" | "role" | "experience" | "roleArea") => {
     for (let i = group.length - 1; i >= 0; i--) if (group[i][field]) return group[i][field]
     return ""
   }
@@ -216,7 +227,7 @@ export function rebuildPeople() {
   tx(() => {
     db.exec("DELETE FROM registrations; DELETE FROM person_emails; DELETE FROM people;")
     const insertPerson = db.prepare(
-      "INSERT INTO people (id, name, email, linkedin, organisation, role, engines, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO people (id, name, email, linkedin, organisation, role, engines, experience, role_area, first_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
@@ -241,6 +252,8 @@ export function rebuildPeople() {
         lastNonEmpty(group, "organisation"),
         lastNonEmpty(group, "role"),
         JSON.stringify(engines(group)),
+        lastNonEmpty(group, "experience"),
+        lastNonEmpty(group, "roleArea"),
         oldFirstSeen.get(id) ?? now,
       )
       for (const email of emails) insertEmail.run(email, id)
@@ -265,12 +278,142 @@ export function rebuildPeople() {
 const startup = rebuildPeople()
 console.log(`People master list: ${startup.people} people from ${startup.rows} guest rows.`)
 
+// ---------- Recycle bin ----------
+
+/**
+ * Move a person to the recycle bin. Their emails and LinkedIn profile are
+ * excluded, so they stay off the master list after rebuilds and re-imports, and
+ * a snapshot of their details is kept for the bin. Their rows in the stored
+ * guest lists are untouched, so nothing is lost.
+ */
+export function removePerson(id: string) {
+  const snapshot = listPeople().find((p) => p.id === id)
+  if (!snapshot) return null
+  const linkedin = (db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string }).linkedin
+  const keys = [...snapshot.emails.map((e) => `e:${e}`), ...(linkedin ? [`l:${linkedin}`] : [])]
+  const removedId = randomUUID()
+  const now = new Date().toISOString()
+  tx(() => {
+    db.prepare("INSERT INTO removed_people (id, name, snapshot, removed_at) VALUES (?, ?, ?, ?)").run(
+      removedId,
+      snapshot.name,
+      JSON.stringify(snapshot),
+      now,
+    )
+    const insert = db.prepare(
+      `INSERT INTO excluded_people (key, name, excluded_at, removed_id) VALUES (?, ?, ?, ?)
+       ON CONFLICT (key) DO UPDATE SET removed_id = excluded.removed_id`,
+    )
+    keys.forEach((k) => insert.run(k, snapshot.name, now, removedId))
+  })
+  rebuildPeople()
+  return { id: removedId, name: snapshot.name }
+}
+
+/** Everyone in the recycle bin, most recently removed first. */
+export function listRemoved() {
+  const rows = db.prepare("SELECT id, snapshot, removed_at FROM removed_people ORDER BY removed_at DESC").all() as {
+    id: string
+    snapshot: string
+    removed_at: string
+  }[]
+  return rows.map((r) => ({ id: r.id, removedAt: r.removed_at, person: JSON.parse(r.snapshot) as ReturnType<typeof listPeople>[number] }))
+}
+
+/** Take a person out of the recycle bin and back onto the master list. */
+export function restorePerson(removedId: string) {
+  const { changes } = db.prepare("DELETE FROM removed_people WHERE id = ?").run(removedId)
+  if (!changes) return false
+  db.prepare("DELETE FROM excluded_people WHERE removed_id = ?").run(removedId) // in case foreign keys are off
+  rebuildPeople()
+  return true
+}
+
+/**
+ * Permanently delete someone in the recycle bin: their saved details, their
+ * excluded emails / LinkedIn, and every row for them in the stored guest lists.
+ * This can't be undone. If a guest list that includes them is imported again,
+ * they'll come back as a new person.
+ */
+export function purgeRemoved(removedId: string) {
+  const removed = db.prepare("SELECT name FROM removed_people WHERE id = ?").get(removedId) as { name: string } | undefined
+  if (!removed) return null
+  const keys = new Set(
+    (db.prepare("SELECT key FROM excluded_people WHERE removed_id = ?").all(removedId) as { key: string }[]).map((r) => r.key),
+  )
+
+  // Find their guest rows the same way rebuildPeople() recognises people.
+  const matches: { listId: string; position: number }[] = []
+  for (const list of db.prepare("SELECT id, columns FROM guest_lists").all() as { id: string; columns: string }[]) {
+    const c = detectColumns(JSON.parse(list.columns) as string[])
+    for (const g of db.prepare(`SELECT position, "values" FROM guests WHERE list_id = ?`).all(list.id) as {
+      position: number
+      values: string
+    }[]) {
+      const r = JSON.parse(g.values) as string[]
+      const email = c.email >= 0 ? (r[c.email] ?? "").trim().toLowerCase() : ""
+      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
+      if ((email && keys.has(`e:${email}`)) || (linkedin && keys.has(`l:${linkedin}`))) {
+        matches.push({ listId: list.id, position: g.position })
+      }
+    }
+  }
+
+  tx(() => {
+    const del = db.prepare("DELETE FROM guests WHERE list_id = ? AND position = ?")
+    for (const m of matches) del.run(m.listId, m.position)
+    for (const listId of new Set(matches.map((m) => m.listId))) {
+      db.prepare("UPDATE guest_lists SET row_count = (SELECT COUNT(*) FROM guests WHERE list_id = ?) WHERE id = ?").run(listId, listId)
+    }
+    db.prepare("DELETE FROM excluded_people WHERE removed_id = ?").run(removedId)
+    db.prepare("DELETE FROM removed_people WHERE id = ?").run(removedId)
+  })
+  rebuildPeople()
+  return { name: removed.name, rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
+}
+
+// ---------- Per-person overrides ----------
+
+/** Set (or clear, with null) a person's seniority by hand. Applies to this person only. */
+export function setPersonSeniority(id: string, value: unknown) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
+  if (!person) return null
+  if (value !== null && !(typeof value === "string" && value in KINDS.role.labels)) {
+    throw new Error(`seniority must be null or one of: ${Object.keys(KINDS.role.labels).join(", ")}`)
+  }
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
+  const keys = [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
+  tx(() => {
+    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = 'seniority'")
+    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, 'seniority', ?, ?)")
+    const now = new Date().toISOString()
+    for (const k of keys) {
+      del.run(k)
+      if (value !== null) ins.run(k, value, now)
+    }
+  })
+  return listPeople().find((p) => p.id === id) ?? null
+}
+
 // ---------- Read ----------
 
 export function listPeople() {
   const people = db
-    .prepare("SELECT id, name, email, linkedin, organisation, role, engines, first_seen_at FROM people ORDER BY name COLLATE NOCASE")
-    .all() as { id: string; name: string; email: string; linkedin: string; organisation: string; role: string; engines: string; first_seen_at: string }[]
+    .prepare(
+      "SELECT id, name, email, linkedin, organisation, role, engines, experience, role_area, first_seen_at FROM people ORDER BY name COLLATE NOCASE",
+    )
+    .all() as {
+    id: string
+    name: string
+    email: string
+    linkedin: string
+    organisation: string
+    role: string
+    engines: string
+    experience: string
+    role_area: string
+    first_seen_at: string
+  }[]
 
   const emails = db.prepare("SELECT email, person_id FROM person_emails ORDER BY email").all() as { email: string; person_id: string }[]
   const regs = db
@@ -313,17 +456,48 @@ export function listPeople() {
   }
 
   // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
-  const groups = { role: new Map<string, string>(), org: new Map<string, string>() }
+  const groups = { role: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
+  const personAnswers = new Map<string, { label: string; confidence: number }>()
   for (const c of db.prepare("SELECT kind, input, label, confidence, source FROM classifications").all() as {
-    kind: "role" | "org"
+    kind: "role" | "org" | "person"
     input: string
     label: string
     confidence: number | null
     source: string
   }[]) {
-    groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
+    if (c.kind === "person") personAnswers.set(c.input, { label: c.label, confidence: c.source === "manual" ? 1 : (c.confidence ?? 0) })
+    else groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
   }
   const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
+
+  // Seniority set by hand for one person wins over the job-title classification.
+  const overrides = new Map(
+    (db.prepare("SELECT key, value FROM person_overrides WHERE field = 'seniority'").all() as { key: string; value: string }[]).map(
+      (r) => [r.key, r.value],
+    ),
+  )
+  const seniorityOverride = (p: { id: string; linkedin: string }) => {
+    for (const k of [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]) {
+      const v = overrides.get(k)
+      if (v) return v
+    }
+    return null
+  }
+
+  /**
+   * Automatic seniority. The whole-person answer (title + years in data +
+   * organisation + role area) wins when Jev is confident and places them in a
+   * real group; otherwise the job-title-only answer is used. People with no job
+   * title need a very confident whole-person answer, and stay "Not specified"
+   * rather than "Unclear" when there isn't one.
+   */
+  const autoSeniority = (p: (typeof people)[number]) => {
+    const whole = personAnswers.get(personState(p)?.input ?? "")
+    const fromTitle = groupOf("role", p.role)
+    const placed = whole && whole.label !== "Unclear"
+    if (placed && whole.confidence >= (p.role ? MIN_CONFIDENCE : 0.8)) return whole.label
+    return fromTitle
+  }
 
   return people.map((p) => ({
     id: p.id,
@@ -334,7 +508,10 @@ export function listPeople() {
     organisation: p.organisation,
     role: p.role,
     engines: JSON.parse(p.engines) as string[],
-    seniority: groupOf("role", p.role),
+    experience: p.experience,
+    roleArea: p.role_area,
+    seniority: seniorityOverride(p) ?? autoSeniority(p),
+    seniorityManual: seniorityOverride(p) !== null,
     orgType: groupOf("org", p.organisation),
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],

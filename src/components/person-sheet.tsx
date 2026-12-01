@@ -1,12 +1,14 @@
 import { useState } from "react"
-import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon } from "lucide-react"
+import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon, Trash2Icon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent } from "@/components/ui/card"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
-import { eventCount, type Person, type Registration } from "@/lib/people"
+import { SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { personTopics } from "@/lib/topics"
 
 const fmt = (date: string) =>
@@ -16,21 +18,41 @@ export function PersonSheet({
   person,
   events,
   onOpenChange,
+  onRemove,
+  onSetSeniority,
 }: {
   person: Person | null
   events: LeaderEvent[]
   onOpenChange: (open: boolean) => void
+  /** Move the person to the recycle bin. The button is hidden when this is omitted. */
+  onRemove?: (p: Person) => Promise<void>
+  /** Set this person's seniority by hand (null = back to automatic). Read-only when omitted. */
+  onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
 }) {
   return (
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
-        {person && <PersonDetail person={person} events={events} />}
+        {person && (
+          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} />
+        )}
       </SheetContent>
     </Sheet>
   )
 }
 
-function PersonDetail({ person: p, events }: { person: Person; events: LeaderEvent[] }) {
+function PersonDetail({
+  person: p,
+  events,
+  onRemove,
+  onSetSeniority,
+}: {
+  person: Person
+  events: LeaderEvent[]
+  onRemove?: (p: Person) => Promise<void>
+  onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
+}) {
+  const [removing, setRemoving] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const dated = p.registrations.filter((r) => r.eventDate)
   const total = eventCount(p)
   const passes = p.registrations.reduce((n, r) => n + r.passes, 0)
@@ -43,8 +65,8 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
         <SheetDescription className="flex flex-col gap-1">
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {p.seniority && p.seniority !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Grouped from their job title">
+              {!onSetSeniority && p.seniority && p.seniority !== "Unclear" && (
+                <Badge variant="secondary" className="font-normal" title="Grouped by Jev from their registration answers">
                   {p.seniority}
                 </Badge>
               )}
@@ -85,6 +107,8 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
             </a>
           )}
         </div>
+
+        {onSetSeniority && <SeniorityField person={p} onSet={onSetSeniority} />}
 
         <div className="grid grid-cols-3 gap-2">
           <Stat icon={CalendarCheckIcon} label={total === 1 ? "Event" : "Events"} value={total} />
@@ -149,6 +173,36 @@ function PersonDetail({ person: p, events }: { person: Person; events: LeaderEve
             ))}
           </ol>
         </section>
+
+        {onRemove && (
+          <section className="flex flex-col gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Removed people go to the recycle bin with all their details, and can be restored.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                disabled={removing}
+                onClick={async () => {
+                  setRemoving(true)
+                  setRemoveError(null)
+                  try {
+                    await onRemove(p)
+                  } catch (err) {
+                    setRemoveError((err as Error).message)
+                    setRemoving(false)
+                  }
+                }}
+              >
+                <Trash2Icon />
+                {removing ? "Moving…" : "Move to recycle bin"}
+              </Button>
+            </div>
+            {removeError && <p role="alert" className="text-sm text-destructive">{removeError}</p>}
+          </section>
+        )}
       </div>
     </>
   )
@@ -290,6 +344,52 @@ function Timeline({ person, events }: { person: Person; events: LeaderEvent[] })
           <span className="size-2 rounded-full border border-muted-foreground/50" /> Other events
         </span>
       </div>
+    </div>
+  )
+}
+
+const AUTO = "__auto"
+
+/** Seniority with a dropdown to set it by hand for this person only. */
+function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Person, s: string | null) => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Seniority</span>
+        <Select
+          value={p.seniorityManual ? (p.seniority ?? AUTO) : AUTO}
+          disabled={saving}
+          onValueChange={async (v) => {
+            setSaving(true)
+            setError(null)
+            try {
+              await onSet(p, v === AUTO ? null : v)
+            } catch (err) {
+              setError((err as Error).message)
+            } finally {
+              setSaving(false)
+            }
+          }}
+        >
+          <SelectTrigger size="sm" className="min-w-52" aria-label="Seniority">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AUTO}>
+              {p.seniorityManual ? "Automatic" : `${p.seniority ?? "Not specified"} (automatic)`}
+            </SelectItem>
+            {SENIORITY_ORDER.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {p.seniorityManual && <span className="text-xs text-muted-foreground">Set by hand for this person</span>}
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

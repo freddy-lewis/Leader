@@ -89,7 +89,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="flex flex-wrap items-center gap-2">
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
-        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
+        <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {filtering && (
           <Button variant="ghost" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()); setSeniorities(new Set()) }}>
             Reset
@@ -125,7 +125,21 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           <AttendanceMatrix people={filtered} events={events} onSelect={setSelected} />
         </CardContent>
       </Card>
-      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+      <PersonSheet
+        person={selected}
+        events={events}
+        onOpenChange={(open) => !open && setSelected(null)}
+        onRemove={async (p) => {
+          await api("DELETE", `/people/${p.id}`)
+          setSelected(null)
+          setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
+        }}
+        onSetSeniority={async (p, seniority) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
+      />
 
       <ChartCard
         title="Registrations per event"
@@ -154,7 +168,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="People by seniority"
-          description="Job titles grouped by Jev. People who gave no job title aren’t counted."
+          description="Grouped by Jev from job title, years in data, organisation and role area. People with none of these aren’t counted."
           table={{ columns: ["Seniority", "People"], rows: stats.seniority.map((d) => [d.label, d.people]) }}
         >
           {stats.seniority.length ? (

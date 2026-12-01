@@ -12,7 +12,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, setPersonSeniority } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 
@@ -33,6 +33,34 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/guest-lists\/([\w-]+)$/, ([id], body) => updateGuestList(id, body)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
   ["GET", /^\/api\/people$/, () => listPeople()],
+  // Removing a person moves them to the recycle bin; nothing is deleted.
+  ["DELETE", /^\/api\/people\/([\w-]+)$/, ([id]) => {
+    const removed = removePerson(id)
+    if (!removed) throw new HttpError(404, "Person not found.")
+    return removed
+  }],
+  // Per-person seniority set by hand: { seniority: "<group>" } or { seniority: null } for automatic.
+  ["PATCH", /^\/api\/people\/([\w-]+)$/, ([id], body) => {
+    if (!("seniority" in body)) throw new HttpError(400, "Nothing to update.")
+    let person
+    try {
+      person = setPersonSeniority(id, body.seniority)
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message)
+    }
+    if (!person) throw new HttpError(404, "Person not found.")
+    return person
+  }],
+  ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
+  ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {
+    if (!restorePerson(id)) throw new HttpError(404, "Not in the recycle bin.")
+  }],
+  // Permanent: deletes their saved details and their rows in the stored guest lists.
+  ["DELETE", /^\/api\/recycle-bin\/([\w-]+)$/, ([id]) => {
+    const purged = purgeRemoved(id)
+    if (!purged) throw new HttpError(404, "Not in the recycle bin.")
+    return purged
+  }],
   ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
   ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],

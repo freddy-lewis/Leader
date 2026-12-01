@@ -10,6 +10,7 @@ import { CreateEventPage } from "@/pages/create-event-page"
 import { EventsPage } from "@/pages/events-page"
 import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
+import { RecycleBinPage } from "@/pages/recycle-bin-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
 
 const TITLES: Record<Route, string> = {
@@ -17,6 +18,7 @@ const TITLES: Record<Route, string> = {
   "/events/new": "Create event",
   "/guests": "Guest list",
   "/people": "People",
+  "/recycle-bin": "Recycle bin",
   "/analytics": "Analytics",
 }
 
@@ -51,6 +53,11 @@ export default function App() {
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
             <span className="text-sm font-medium">{TITLES[route]}</span>
+            {import.meta.env.VITE_SANDBOX && (
+              <span className="ml-auto rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                Sandbox copy: changes here don’t affect your real data
+              </span>
+            )}
           </header>
 
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">
@@ -70,6 +77,7 @@ export default function App() {
               <GuestsPage openId={openListId} onOpen={setOpenListId} events={events} onEventsChanged={reload} />
             )}
             {route === "/people" && <PeoplePage events={events} />}
+            {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
           </div>
         </SidebarInset>

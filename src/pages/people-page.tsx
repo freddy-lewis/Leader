@@ -54,6 +54,7 @@ import { NOT_SPECIFIED, buildFacet, eventCount, facetKey, groupFacet, type Facet
 import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
+import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { PageHeader } from "@/pages/events-page"
 
 const Empty = () => <span className="text-muted-foreground/50">—</span>
@@ -206,6 +207,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   const all = useMemo(() => people ?? [], [people])
 
+  // Search covers name, every email, organisation, role and LinkedIn handle.
+  const searchIndex = useMemo(
+    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, "")])])),
+    [all],
+  )
+
   // Interests come from the topics of the events each person registered for.
   const topicsById = useMemo(() => {
     const eventsById = new Map(events.map((e) => [e.id, e]))
@@ -215,10 +222,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const matchesQuery = (p: Person) =>
-      !q || [p.name, p.email, p.organisation, p.role].some((v) => v.toLowerCase().includes(q))
+  const { closeMatches, filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
+    const terms = parseQuery(query)
+    // Exact (start-of-word) matches first; close spellings only if there are none.
+    const exactCount = terms ? all.filter((p) => matches(searchIndex.get(p.id)!, terms)).length : all.length
+    const mode = exactCount === 0 ? "close" : "exact"
+    const matchesQuery = (p: Person) => matches(searchIndex.get(p.id)!, terms, mode)
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
     const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
     const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
@@ -258,6 +267,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       }))
 
     return {
+      closeMatches: mode === "close" && searched.length > 0,
       filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
       orgOptions: buildFacet(searched.filter(except("org")), "organisation"),
       roleOptions: buildFacet(searched.filter(except("role")), "role"),
@@ -267,7 +277,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       seniorityOptions: groupFacet(searched.filter(except("seniority")), "seniority"),
       orgTypeOptions: groupFacet(searched.filter(except("orgType")), "orgType"),
     }
-  }, [all, query, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, events, topicsById])
+  }, [all, query, searchIndex, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, events, topicsById])
   const hasOrgTypes = useMemo(() => all.some((p) => p.orgType), [all])
 
   const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
@@ -371,7 +381,21 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         <Stat label="Roles" value={count(allRoles)} />
         <Stat label="Showing" value={filtered.length} />
       </div>
-      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+      <PersonSheet
+        person={selected}
+        events={events}
+        onOpenChange={(open) => !open && setSelected(null)}
+        onRemove={async (p) => {
+          await api("DELETE", `/people/${p.id}`)
+          setSelected(null)
+          setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
+        }}
+        onSetSeniority={async (p, seniority) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
@@ -386,7 +410,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </div>
         <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
-        <FacetFilter title="Seniority" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
+        <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {hasOrgTypes && (
           <FacetFilter title="Org type" icon={Building2Icon} options={orgTypeOptions} selected={orgTypes} onChange={setOrgTypes} />
         )}
@@ -417,6 +441,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           Export {filtering ? "filtered" : "all"}
         </Button>
       </div>
+
+      {closeMatches && (
+        <p role="status" className="text-sm text-muted-foreground">
+          No exact matches for “{query.trim()}”. Showing close spellings.
+        </p>
+      )}
 
       {facetsOn && (
         <div className="flex flex-wrap gap-1.5">

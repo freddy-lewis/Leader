@@ -13,7 +13,10 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Rows with status invited / declined are not counted as registrations.
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
+  - Search matches the start of each word you type, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"; "Harsha" finds "Sri Harsha" but not "Barsha" or "Darshan"). Case, accents and punctuation are ignored, and every email and the LinkedIn handle are searched. Close spellings are shown only when nothing matches exactly.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
+  - Seniority can be set by hand for one person from their panel (e.g. when their job title is misleading). It applies to that person only, survives rebuilds, and is never overwritten by Jev.
+  - Remove someone (e.g. an organiser) with "Move to recycle bin" in their panel. The **Recycle bin** page lists removed people with all their details and can restore them, or delete them permanently (which also deletes their rows in the stored guest lists). Until then their guest-list rows are kept.
   - Click a person to see their interests and a timeline of every event they registered for.
 - **Analytics:** registrations per event split into first-time and returning people, how many events people register for, people by seniority, a seniority-by-event highlight table, interest by topic, engines people use, top organisations and roles, and the organisations with the most repeat attendees. Organisation, role and seniority filters apply to every chart, and each chart can be shown as a table.
 - **Table view** of each guest list: sortable columns, search, status filter and counts, show/hide columns, pagination, export of the filtered view
@@ -36,11 +39,17 @@ This starts the API on port 3001 and the web app on http://localhost:5173 (Vite 
 
 ### Seniority classification (optional)
 
-Job titles (and, later, organisation names) are grouped by Jev. To turn it on, copy `.env.example` to `.env`, add your TypeSafe key as `TYPESAFE_API_KEY`, and restart. `.env` is git-ignored.
+Seniority is set by [Jev](https://typesafe.ai). To turn it on, copy `.env.example` to `.env`, add your TypeSafe key as `TYPESAFE_API_KEY`, and restart. `.env` is git-ignored.
 
-- Only the job title or organisation text is sent, never names, emails or LinkedIn profiles.
-- Each distinct value is classified once and cached in the `classifications` table. Answers below 0.6 confidence count as "Unclear". A label set by hand is never replaced.
-- Start a run with `POST /api/classifications/run { "kind": "role" }` (add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups). After a kind has been classified once, new values are classified automatically after each import.
+- Each person is classified from their job title, years in data, organisation and role area together (`kind: "person"`). Their name, email and LinkedIn are never sent.
+- Job titles are also classified on their own (`kind: "role"`) as a fallback. The whole-person answer is used when Jev is confident and places them in a real group; otherwise the title-only answer is used. People with no job title need a very confident answer, and otherwise stay "Not specified".
+- A value set by hand for one person always wins.
+- Answers are cached in the `classifications` table, so each distinct value or set of answers is sent once. Answers below 0.6 confidence count as "Unclear".
+- Start a run with `POST /api/classifications/run { "kind": "person" }` (or `"role"`). Add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups. Once a kind has been run, new people are classified automatically after each import.
+
+### Sandbox
+
+`npm run sandbox` runs a second copy of the app at http://localhost:5174 on `data/sandbox.db` (make it with `sqlite3 data/leader.db ".backup 'data/sandbox.db'"`). It shows a "Sandbox copy" banner and never loads `.env`, so you can try deleting or importing without touching real data.
 
 Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Set `LEADER_DB` to use a different database file.
 
@@ -58,6 +67,11 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | PATCH | `/api/events/:id` | Update an event |
 | PATCH | `/api/guest-lists/:id` | Link a list to an event: `{ eventId }` (or `null`) |
 | GET | `/api/people` | Master list of people with emails, LinkedIn, registrations, engines and seniority |
+| DELETE | `/api/people/:id` | Move a person to the recycle bin |
+| PATCH | `/api/people/:id` | Set one person's seniority by hand: `{ seniority }` (or `null` for automatic) |
+| GET | `/api/recycle-bin` | People in the recycle bin, with their details |
+| POST | `/api/recycle-bin/:id/restore` | Put a person back on the master list |
+| DELETE | `/api/recycle-bin/:id` | Permanently delete a person in the bin, including their guest-list rows |
 | GET | `/api/classifications?kind=role` | Every distinct job title (or `org`) with its group, confidence and people count |
 | POST | `/api/classifications/run` | Classify unclassified values: `{ kind, sample?, rerun? }` |
 | GET | `/api/classifications/run` | Progress of the current run |

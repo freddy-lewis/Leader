@@ -148,6 +148,48 @@ const migrations: string[] = [
     PRIMARY KEY (kind, input)
   );
   `,
+
+  // v6: people removed from the master list (e.g. organisers). Keys are the
+  // same identity keys rebuildPeople uses ('e:<email>', 'l:<linkedin slug>'),
+  // so they stay out on every rebuild and re-import. Guest rows are untouched.
+  `
+  CREATE TABLE excluded_people (
+    key         TEXT PRIMARY KEY,
+    name        TEXT NOT NULL DEFAULT '',
+    excluded_at TEXT NOT NULL
+  );
+  `,
+
+  // v7: recycle bin. Removing a person saves a snapshot of their details here,
+  // and links their excluded identity keys to it so restoring brings them back.
+  `
+  CREATE TABLE removed_people (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL DEFAULT '',
+    snapshot   TEXT NOT NULL,           -- the person as listed when removed (JSON)
+    removed_at TEXT NOT NULL
+  );
+  ALTER TABLE excluded_people ADD COLUMN removed_id TEXT REFERENCES removed_people (id) ON DELETE CASCADE;
+  `,
+
+  // v8: values set by hand for one person (e.g. their seniority), keyed by the
+  // same identity keys the people rebuild uses so they survive rebuilds.
+  `
+  CREATE TABLE person_overrides (
+    key        TEXT NOT NULL,   -- 'e:<email>' or 'l:<linkedin slug>'
+    field      TEXT NOT NULL,   -- 'seniority'
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (key, field)
+  );
+  `,
+
+  // v9: extra registration-form answers per person (years in data, role area),
+  // used as context when classifying seniority.
+  `
+  ALTER TABLE people ADD COLUMN experience TEXT NOT NULL DEFAULT '';
+  ALTER TABLE people ADD COLUMN role_area TEXT NOT NULL DEFAULT '';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }
