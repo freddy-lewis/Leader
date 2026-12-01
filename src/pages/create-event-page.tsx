@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { toast } from "react-toastify"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -15,7 +16,6 @@ type Errors = Partial<Record<"name" | "date" | "endTime" | "capacity", string>>
 
 export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; onCreate: (e: NewEvent) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: "",
     date: todayISO(),
@@ -50,7 +50,6 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
     setErrors(errs)
     if (Object.keys(errs).length || saving) return
     setSaving(true)
-    setSaveError(null)
     try {
       await onCreate({
       name: form.name.trim(),
@@ -64,7 +63,7 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
       description: form.description.trim(),
       })
     } catch (err) {
-      setSaveError((err as Error).message)
+      toast.error(`Couldn’t create the event: ${(err as Error).message}`)
       setSaving(false)
     }
   }
@@ -117,11 +116,6 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
           </CardContent>
 
           <CardFooter className="mt-6 flex-wrap justify-end gap-2 border-t pt-4">
-            {saveError && (
-              <p role="alert" className="mr-auto text-sm text-destructive">
-                {saveError}
-              </p>
-            )}
             <Button variant="outline" asChild>
               <a href={href("/events")}>Cancel</a>
             </Button>

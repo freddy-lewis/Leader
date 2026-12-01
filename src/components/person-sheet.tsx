@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { toast } from "react-toastify"
 import { BriefcaseIcon, Building2Icon, CalendarCheckIcon, DatabaseIcon, LinkIcon, MailIcon, TicketIcon, Trash2Icon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -52,7 +53,6 @@ function PersonDetail({
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
 }) {
   const [removing, setRemoving] = useState(false)
-  const [removeError, setRemoveError] = useState<string | null>(null)
   const dated = p.registrations.filter((r) => r.eventDate)
   const total = eventCount(p)
   const passes = p.registrations.reduce((n, r) => n + r.passes, 0)
@@ -187,11 +187,10 @@ function PersonDetail({
                 disabled={removing}
                 onClick={async () => {
                   setRemoving(true)
-                  setRemoveError(null)
                   try {
                     await onRemove(p)
                   } catch (err) {
-                    setRemoveError((err as Error).message)
+                    toast.error(`Couldn’t move ${p.name || "this person"} to the recycle bin: ${(err as Error).message}`)
                     setRemoving(false)
                   }
                 }}
@@ -200,7 +199,6 @@ function PersonDetail({
                 {removing ? "Moving…" : "Move to recycle bin"}
               </Button>
             </div>
-            {removeError && <p role="alert" className="text-sm text-destructive">{removeError}</p>}
           </section>
         )}
       </div>
@@ -353,7 +351,6 @@ const AUTO = "__auto"
 /** Seniority with a dropdown to set it by hand for this person only. */
 function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Person, s: string | null) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -363,11 +360,10 @@ function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Perso
           disabled={saving}
           onValueChange={async (v) => {
             setSaving(true)
-            setError(null)
             try {
               await onSet(p, v === AUTO ? null : v)
             } catch (err) {
-              setError((err as Error).message)
+              toast.error(`Couldn’t change the seniority: ${(err as Error).message}`)
             } finally {
               setSaving(false)
             }
@@ -389,7 +385,6 @@ function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Perso
         </Select>
         {p.seniorityManual && <span className="text-xs text-muted-foreground">Set by hand for this person</span>}
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { ToastContainer, toast } from "react-toastify"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -69,6 +70,7 @@ export default function App() {
                 events={events}
                 onCreate={async (e) => {
                   await addEvent(e)
+                  toast.success(`Event created: ${e.name}`)
                   navigate("/events")
                 }}
               />
@@ -82,6 +84,14 @@ export default function App() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <ToastContainer
+        position="bottom-right"
+        autoClose={4000}
+        newestOnTop
+        pauseOnFocusLoss={false}
+        closeOnClick
+        limit={4}
+      />
     </TooltipProvider>
   )
 }

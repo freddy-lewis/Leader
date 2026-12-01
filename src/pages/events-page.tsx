@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { toast } from "react-toastify"
 import { CalendarPlusIcon, HandshakeIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -115,6 +116,7 @@ export function EventsPage({
         onSave={async (e, topics) => {
           const { id: _id, createdAt: _c, listCount: _l, registrantCount: _r, ...rest } = e
           await onUpdate(e.id, { ...rest, topics })
+          toast.success(`Topics updated for ${e.name}`)
         }}
       />
     </div>
@@ -134,14 +136,12 @@ function TopicsDialog({
 }) {
   const [topics, setTopics] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [openFor, setOpenFor] = useState<string | null>(null)
 
   // Reset the draft whenever a different event is opened.
   if (event && openFor !== event.id) {
     setOpenFor(event.id)
     setTopics(event.topics)
-    setError(null)
   }
 
   return (
@@ -155,7 +155,6 @@ function TopicsDialog({
         </DialogHeader>
         <TopicPicker value={topics} options={options} onChange={setTopics} />
         <DialogFooter>
-          {error && <p role="alert" className="mr-auto text-sm text-destructive">{error}</p>}
           <Button variant="outline" onClick={() => (setOpenFor(null), onClose())}>
             Cancel
           </Button>
@@ -169,7 +168,7 @@ function TopicsDialog({
                 setOpenFor(null)
                 onClose()
               } catch (err) {
-                setError((err as Error).message)
+                toast.error(`Couldn’t save the topics: ${(err as Error).message}`)
               } finally {
                 setSaving(false)
               }
@@ -274,7 +273,10 @@ function EventRow({
               variant="destructive"
               onSelect={() => {
                 if (!confirm(`Delete “${event.name}”? This can’t be undone.`)) return
-                onDelete(event.id).catch((err: Error) => alert(`Couldn’t delete the event: ${err.message}`))
+                onDelete(event.id).then(
+                  () => toast.success(`Event deleted: ${event.name}`),
+                  (err: Error) => toast.error(`Couldn’t delete the event: ${err.message}`),
+                )
               }}
             >
               <Trash2Icon />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { LinkIcon, RotateCcwIcon, Trash2Icon, XCircleIcon } from "lucide-react"
+import { toast } from "react-toastify"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -30,7 +31,6 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<Removed | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -44,16 +44,15 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
 
   async function purge(item: Removed) {
     setBusy(item.id)
-    setError(null)
     try {
       const r = await api<{ name: string; rowsDeleted: number; lists: number }>("DELETE", `/recycle-bin/${item.id}`)
       setItems((prev) => prev?.filter((i) => i.id !== item.id) ?? prev)
-      setNotice(
+      toast.success(
         `${r.name || "That person"} was permanently deleted, including ${r.rowsDeleted} ${r.rowsDeleted === 1 ? "row" : "rows"} in ${r.lists} ${r.lists === 1 ? "guest list" : "guest lists"}.`,
       )
       setConfirming(null)
     } catch (e) {
-      setError((e as Error).message)
+      toast.error(`Couldn’t delete ${item.person.name || "that person"}: ${(e as Error).message}`)
     } finally {
       setBusy(null)
     }
@@ -61,14 +60,13 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
 
   async function restore(item: Removed) {
     setBusy(item.id)
-    setError(null)
-    setNotice(null)
     try {
       await api("POST", `/recycle-bin/${item.id}/restore`)
       setItems((prev) => prev?.filter((i) => i.id !== item.id) ?? prev)
       onRestored() // event registrant counts change
+      toast.success(`${item.person.name || "That person"} restored to People`)
     } catch (e) {
-      setError((e as Error).message)
+      toast.error(`Couldn’t restore ${item.person.name || "that person"}: ${(e as Error).message}`)
     } finally {
       setBusy(null)
     }
@@ -84,11 +82,6 @@ export function RecycleBinPage({ onRestored }: { onRestored: () => void }) {
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
         </p>
       )}
 
