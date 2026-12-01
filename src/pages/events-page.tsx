@@ -27,7 +27,8 @@ import { downloadCsv, toCSV } from "@/lib/csv"
 import { usePeople } from "@/lib/people"
 import { formatEventDate, parseDate, todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
 import { allTopics } from "@/lib/topics"
-import { href } from "@/lib/router"
+import { eventHref, href } from "@/lib/router"
+import { cn } from "@/lib/utils"
 
 type Filter = "upcoming" | "past" | "all"
 
@@ -143,7 +144,7 @@ export function EventsPage({
   )
 }
 
-function TopicsDialog({
+export function TopicsDialog({
   event,
   options,
   onClose,
@@ -203,7 +204,7 @@ function TopicsDialog({
 }
 
 /** Pick the people to invite to an existing event, and export them as a CSV. */
-function GuestsDialog({
+export function GuestsDialog({
   event,
   events,
   onClose,
@@ -304,7 +305,7 @@ function EventRow({
   const date = event.date ? parseDate(event.date) : null
 
   return (
-    <Card size="sm" className={isPast ? "opacity-70" : undefined}>
+    <Card size="sm" className={cn("relative transition-colors hover:bg-muted/40", isPast && "opacity-70")}>
       <CardContent className="flex items-start gap-4">
         <div className="flex w-14 shrink-0 flex-col items-center rounded-lg border bg-muted/50 py-1.5">
           {date ? (
@@ -322,7 +323,12 @@ function EventRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-medium">{event.name}</h3>
+            <h3 className="truncate font-medium">
+              {/* The link covers the whole card; the actions menu sits above it. */}
+              <a href={eventHref(event.id)} className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+                {event.name}
+              </a>
+            </h3>
             {isPast && <Badge variant="secondary">Past</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">{formatEventDate(event)}</p>
@@ -374,7 +380,7 @@ function EventRow({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${event.name}`}>
+            <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label={`Actions for ${event.name}`}>
               <MoreHorizontalIcon />
             </Button>
           </DropdownMenuTrigger>

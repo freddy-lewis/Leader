@@ -9,6 +9,7 @@ import { useEvents } from "@/lib/events"
 import { navigate, useRoute, type Route } from "@/lib/router"
 import { CreateEventPage } from "@/pages/create-event-page"
 import { EventsPage } from "@/pages/events-page"
+import { EventDetailPage } from "@/pages/event-detail-page"
 import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
 import { RecycleBinPage } from "@/pages/recycle-bin-page"
@@ -17,6 +18,7 @@ import { AnalyticsPage } from "@/pages/analytics-page"
 const TITLES: Record<Route, string> = {
   "/events": "All events",
   "/events/new": "Create event",
+  "/event": "Event",
   "/guests": "Guest list",
   "/people": "People",
   "/recycle-bin": "Recycle bin",
@@ -36,19 +38,20 @@ function useSystemTheme() {
 
 export default function App() {
   useSystemTheme()
-  const route = useRoute()
+  const { route, eventId } = useRoute()
   const { events, loading, error, reload, addEvent, updateEvent, deleteEvent } = useEvents()
   // Lives here so the open guest list survives switching pages.
   const [openListId, setOpenListId] = useState<string | null>(null)
 
   useEffect(() => {
-    document.title = `${TITLES[route]} · Leader`
-  }, [route])
+    const name = route === "/event" ? events.find((e) => e.id === eventId)?.name : undefined
+    document.title = `${name ?? TITLES[route]} · Leader`
+  }, [route, eventId, events])
 
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar route={route} eventCount={events.length} />
+        <AppSidebar route={route === "/event" ? "/events" : route} eventCount={events.length} />
         <SidebarInset className="min-w-0">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger className="-ml-1" />
@@ -64,6 +67,9 @@ export default function App() {
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">
             {route === "/events" && (
               <EventsPage events={events} loading={loading} error={error} onRetry={reload} onUpdate={updateEvent} onDelete={deleteEvent} onGuestsSaved={reload} />
+            )}
+            {route === "/event" && eventId && (
+              <EventDetailPage eventId={eventId} events={events} loading={loading} onUpdate={updateEvent} onGuestsSaved={reload} />
             )}
             {route === "/events/new" && (
               <CreateEventPage

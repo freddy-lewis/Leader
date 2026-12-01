@@ -33,6 +33,7 @@ export function CreateEventPage({
     capacity: "",
     partners: "",
     description: "",
+    lumaUrl: "",
   })
   const [topics, setTopics] = useState<string[]>([])
   const [guests, setGuests] = useState<Set<string>>(new Set())
@@ -69,6 +70,8 @@ export function CreateEventPage({
       location: form.location.trim(),
       partners: form.partners.split(",").map((p) => p.trim()).filter(Boolean),
       topics,
+      lumaUrl: form.lumaUrl.trim(),
+      speakers: [],
       capacity: form.capacity ? Number(form.capacity) : null,
       description: form.description.trim(),
       guestIds: [...guests],
@@ -115,6 +118,10 @@ export function CreateEventPage({
 
             <Field id="partners" label="Partners" hint="Optional, comma-separated">
               <Input id="partners" value={form.partners} onChange={set("partners")} placeholder="e.g. AWS, OLake" />
+            </Field>
+
+            <Field id="lumaUrl" label="Luma page" hint="Optional">
+              <Input id="lumaUrl" type="url" value={form.lumaUrl} onChange={set("lumaUrl")} placeholder="https://luma.com/abc123" />
             </Field>
 
             <Field id="topics" label="Topics" hint="Optional, what the talks cover">
