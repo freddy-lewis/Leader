@@ -190,6 +190,30 @@ const migrations: string[] = [
   ALTER TABLE people ADD COLUMN experience TEXT NOT NULL DEFAULT '';
   ALTER TABLE people ADD COLUMN role_area TEXT NOT NULL DEFAULT '';
   `,
+
+  // v10: people picked to invite to an event. Stored by the same identity keys
+  // as person_overrides ('e:<email>', 'l:<linkedin slug>'), so a pick survives
+  // people rebuilds and merges; a person is invited if any of their keys is here.
+  `
+  CREATE TABLE event_invites (
+    event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    key      TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (event_id, key)
+  );
+  `,
+
+  // v11: people confirmed by hand to be the same person (e.g. during an import
+  // review, when a new email has the same name as someone on the master list).
+  // Each row joins two identity keys; rebuildPeople merges them.
+  `
+  CREATE TABLE person_links (
+    key_a      TEXT NOT NULL,
+    key_b      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (key_a, key_b)
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

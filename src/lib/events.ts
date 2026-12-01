@@ -16,9 +16,10 @@ export interface LeaderEvent {
   createdAt: string // ISO
   listCount: number
   registrantCount: number
+  inviteCount: number // people picked to invite (see the event's guests)
 }
 
-export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount">
+export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount" | "inviteCount">
 
 /** Events stored in the SQLite database via the local API. */
 export function useEvents() {
@@ -41,7 +42,7 @@ export function useEvents() {
     void reload()
   }, [reload])
 
-  const addEvent = useCallback(async (input: NewEvent) => {
+  const addEvent = useCallback(async (input: NewEvent & { guestIds?: string[] }) => {
     const event = await api<LeaderEvent>("POST", "/events", input)
     setEvents((prev) => [...prev, event])
     void reload() // refresh counts

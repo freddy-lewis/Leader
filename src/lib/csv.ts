@@ -115,3 +115,13 @@ export function toDataset(fileName: string, text: string): Dataset {
     .map((r) => (r.length < width ? r.concat(Array(width - r.length).fill("")) : r.slice(0, width)))
   return { fileName, header, rows, meta: parseMeta(data.slice(0, headerIndex)) }
 }
+
+/** Save CSV text as a file (with a BOM so Excel reads UTF-8 names correctly). */
+export function downloadCsv(fileName: string, csv: string) {
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }))
+  const a = document.createElement("a")
+  a.href = url
+  a.download = fileName
+  a.click()
+  URL.revokeObjectURL(url)
+}

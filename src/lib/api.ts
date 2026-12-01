@@ -1,5 +1,5 @@
 /** Thin JSON client for the local Leader API (proxied to the SQLite server by Vite). */
-export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(`/api${path}`, {

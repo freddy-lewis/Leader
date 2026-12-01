@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { UploadIcon } from "lucide-react"
+import { toast } from "react-toastify"
 
 import { cn } from "@/lib/utils"
 import { toDataset, type Dataset } from "@/lib/csv"
@@ -7,19 +8,17 @@ import { toDataset, type Dataset } from "@/lib/csv"
 export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => void; className?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   async function handleFile(file: File | undefined) {
     if (!file) return
-    setError(null)
     if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
-      setError("That doesn’t look like a CSV file.")
+      toast.error(`“${file.name}” doesn’t look like a CSV file.`)
       return
     }
     try {
       onLoad(toDataset(file.name, await file.text()))
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t read the file.")
+      toast.error(`Couldn’t read “${file.name}”: ${e instanceof Error ? e.message : "unknown error"}`)
     }
   }
 
@@ -64,11 +63,6 @@ export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => v
       <p className="mt-4 text-sm text-muted-foreground">
         Guests are saved to the Leader database on this computer, not sent to any outside service.
       </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
     </div>
   )
 }

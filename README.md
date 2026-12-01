@@ -6,7 +6,9 @@ A small event manager. Create events and import guest exports (CSV) to browse th
 
 - **Sidebar navigation:** All events, Create event, People master list, Guest list, Analytics (Check-in, Email guests and Settings are placeholders marked "Soon")
 - **Events:** create (with partners and topics), tag topics on existing events, list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
+- **Guests to invite:** when creating an event, or from an event's menu (Add / Edit guests), build an invite list from the People master list. Filter by the guest lists people were on, their interests (with a one-click "Match this event's topics"), and seniority; filters of different kinds narrow each other, and several values in one filter widen it. Add the matches, remove anyone one by one, and export the list as a CSV for Luma. Picks are stored by email and LinkedIn, so they survive people rebuilds. People with neither can't be picked.
 - **Guest lists:** import a `.csv` and link it to an event. Event details written above the header row (title, `Date:`, `Venue:`, `Partner:`) are read automatically and pre-fill a new event. A list's event can be changed later.
+  - **Import review:** before a list is saved, Leader shows how it matches the master list: people already on it (by email or LinkedIn), new people, and people in the recycle bin (skipped). It flags *possible duplicates* (same first and last name as someone on the list, but a different email or LinkedIn) for you to mark as the same person or different people, and *changed details* (a new organisation or job title, when this event is the person's latest) to accept or keep as they are. Nothing is saved until you choose Save. "Same person" is remembered (`person_links`), and "Keep current" holds that value until a later import's review accepts a new one.
 - **People master list:** everyone across all guest lists.
   - People are matched by LinkedIn profile or any email they've used, so work and personal emails end up on one person.
   - Several rows for one person in one list (multiple passes) count as one registration, with a pass count.
@@ -60,8 +62,11 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | GET | `/api/events` | List events |
 | POST | `/api/events` | Create an event |
 | DELETE | `/api/events/:id` | Delete an event |
+| GET | `/api/events/:id/guests` | Ids of the people on an event's invite list |
+| PUT | `/api/events/:id/guests` | Replace an event's invite list: `{ guestIds }` (also accepted by `POST /api/events`) |
 | GET | `/api/guest-lists` | List imported guest lists |
-| POST | `/api/guest-lists` | Import `{ fileName, header, rows }` |
+| POST | `/api/guest-lists` | Import `{ fileName, header, rows, eventId?, review? }`; `review` holds the import review's decisions: `{ merges: [{ key, personId }], keep / accept: [{ personId, field }] }` |
+| POST | `/api/guest-lists/preview` | Review a list before importing (saves nothing): `{ header, rows, eventId? \| eventDate? }` |
 | GET | `/api/guest-lists/:id` | One list with all rows |
 | DELETE | `/api/guest-lists/:id` | Delete a list and its guests |
 | PATCH | `/api/events/:id` | Update an event |

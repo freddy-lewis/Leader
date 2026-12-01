@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { toast } from "react-toastify"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -7,15 +8,22 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
 import { TopicPicker } from "@/components/topic-picker"
+import { GuestPicker } from "@/components/guest-picker"
+import { usePeople } from "@/lib/people"
 import { allTopics } from "@/lib/topics"
 import { href } from "@/lib/router"
 import { PageHeader } from "@/pages/events-page"
 
 type Errors = Partial<Record<"name" | "date" | "endTime" | "capacity", string>>
 
-export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; onCreate: (e: NewEvent) => Promise<void> }) {
+export function CreateEventPage({
+  events,
+  onCreate,
+}: {
+  events: LeaderEvent[]
+  onCreate: (e: NewEvent & { guestIds: string[] }) => Promise<void>
+}) {
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: "",
     date: todayISO(),
@@ -27,6 +35,8 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
     description: "",
   })
   const [topics, setTopics] = useState<string[]>([])
+  const [guests, setGuests] = useState<Set<string>>(new Set())
+  const { people, error: peopleError } = usePeople()
   const [errors, setErrors] = useState<Errors>({})
 
   const set = (key: keyof typeof form) => (
@@ -50,7 +60,6 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
     setErrors(errs)
     if (Object.keys(errs).length || saving) return
     setSaving(true)
-    setSaveError(null)
     try {
       await onCreate({
       name: form.name.trim(),
@@ -62,9 +71,10 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
       topics,
       capacity: form.capacity ? Number(form.capacity) : null,
       description: form.description.trim(),
+      guestIds: [...guests],
       })
     } catch (err) {
-      setSaveError((err as Error).message)
+      toast.error(`Couldn’t create the event: ${(err as Error).message}`)
       setSaving(false)
     }
   }
@@ -114,14 +124,22 @@ export function CreateEventPage({ events, onCreate }: { events: LeaderEvent[]; o
             <Field id="description" label="Description" hint="Optional">
               <Textarea id="description" rows={4} value={form.description} onChange={set("description")} placeholder="What’s the event about?" />
             </Field>
+
+            <section className="grid gap-2" aria-labelledby="guests-heading">
+              <h2 id="guests-heading" className="flex items-center gap-2 text-sm leading-none font-medium">
+                Guests <span className="font-normal text-muted-foreground">Optional, people to invite from your master list</span>
+              </h2>
+              {peopleError ? (
+                <p role="alert" className="text-sm text-destructive">Couldn’t load people: {peopleError}</p>
+              ) : people ? (
+                <GuestPicker people={people} events={events} eventTopics={topics} value={guests} onChange={setGuests} />
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading people…</p>
+              )}
+            </section>
           </CardContent>
 
           <CardFooter className="mt-6 flex-wrap justify-end gap-2 border-t pt-4">
-            {saveError && (
-              <p role="alert" className="mr-auto text-sm text-destructive">
-                {saveError}
-              </p>
-            )}
             <Button variant="outline" asChild>
               <a href={href("/events")}>Cancel</a>
             </Button>

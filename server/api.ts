@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { rebuildPeople } from "./people.ts"
+import { applyReview, invitedIds, previewImport, rebuildPeople, setInvites } from "./people.ts"
 import { classifyNewValues } from "./classify.ts"
 
 export class HttpError extends Error {
@@ -52,7 +52,14 @@ const toEvent = (r: EventRow) => ({
   createdAt: r.created_at,
   listCount: r.list_count ?? 0,
   registrantCount: r.registrant_count ?? 0,
+  inviteCount: 0,
 })
+
+/** Add how many people are on each event's invite list. */
+function withInvites<T extends { id: string; inviteCount: number }>(events: T[]): T[] {
+  const invited = invitedIds()
+  return events.map((e) => ({ ...e, inviteCount: invited.get(e.id)?.length ?? 0 }))
+}
 
 const EVENT_SELECT = `
   SELECT e.*,
@@ -63,13 +70,13 @@ const EVENT_SELECT = `
 
 export function listEvents() {
   const rows = db.prepare(`${EVENT_SELECT} ORDER BY e.date IS NULL, e.date, e.start_time`).all() as unknown as EventRow[]
-  return rows.map(toEvent)
+  return withInvites(rows.map(toEvent))
 }
 
 function getEvent(id: string) {
   const row = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(id) as EventRow | undefined
   if (!row) throw new HttpError(404, "Event not found.")
-  return toEvent(row)
+  return withInvites([toEvent(row)])[0]
 }
 
 /** Validate an event body. Date may be null for undated events (e.g. "Miscellaneous events"). */
@@ -106,10 +113,31 @@ function parseEvent(body: Record<string, unknown>) {
 
 export function createEvent(body: Record<string, unknown>) {
   const id = randomUUID()
+  const fields = parseEvent(body)
+  const guestIds = body.guestIds === undefined ? [] : parseGuestIds(body.guestIds)
   db.prepare(
     `INSERT INTO events (id, name, date, start_time, end_time, location, partners, topics, capacity, description, created_at)
      VALUES (:id, :name, :date, :start_time, :end_time, :location, :partners, :topics, :capacity, :description, :created_at)`,
-  ).run({ id, ...parseEvent(body), created_at: new Date().toISOString() })
+  ).run({ id, ...fields, created_at: new Date().toISOString() })
+  if (guestIds.length) setInvites(id, guestIds)
+  return getEvent(id)
+}
+
+const parseGuestIds = (v: unknown) => {
+  if (!Array.isArray(v) || !v.every((id) => typeof id === "string")) throw new HttpError(400, "guestIds must be an array of person ids.")
+  return v as string[]
+}
+
+/** People on an event's invite list (person ids). */
+export function getInvites(id: string) {
+  getEvent(id) // 404 for unknown events
+  return invitedIds(id).get(id) ?? []
+}
+
+/** Replace an event's invite list. Body: { guestIds: string[] }. */
+export function putInvites(id: string, body: Record<string, unknown>) {
+  getEvent(id)
+  setInvites(id, parseGuestIds(body.guestIds))
   return getEvent(id)
 }
 
@@ -192,13 +220,38 @@ function parseEventId(value: unknown): string | null {
   return id
 }
 
-export function createGuestList(body: Record<string, unknown>) {
-  const fileName = str(body.fileName) || "guests.csv"
+function parseTable(body: Record<string, unknown>) {
   const { header, rows } = body
   const isStrings = (a: unknown): a is string[] => Array.isArray(a) && a.every((v) => typeof v === "string")
   if (!isStrings(header) || header.length === 0) throw new HttpError(400, "header must be a non-empty array of strings.")
   if (!Array.isArray(rows) || !rows.every(isStrings)) throw new HttpError(400, "rows must be an array of string arrays.")
+  return { header, rows: rows as string[][] }
+}
+
+/**
+ * Review a guest list before importing it: who is already on the master list,
+ * who is new, possible duplicates and changed details. Saves nothing.
+ * Body: { header, rows, eventId? } or, for an event not created yet, { header, rows, eventDate }.
+ */
+export function previewGuestList(body: Record<string, unknown>) {
+  const { header, rows } = parseTable(body)
   const eventId = parseEventId(body.eventId)
+  let eventDate: string | null | undefined
+  if (eventId) eventDate = (db.prepare("SELECT date FROM events WHERE id = ?").get(eventId) as { date: string | null }).date
+  else if ("eventDate" in body) eventDate = body.eventDate === null || body.eventDate === "" ? null : str(body.eventDate)
+  if (eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) throw new HttpError(400, "eventDate must be YYYY-MM-DD, or null.")
+  return previewImport(header, rows, eventDate)
+}
+
+export function createGuestList(body: Record<string, unknown>) {
+  const fileName = str(body.fileName) || "guests.csv"
+  const { header, rows } = parseTable(body)
+  const eventId = parseEventId(body.eventId)
+  try {
+    applyReview(body.review) // merges and kept details from the import review
+  } catch (err) {
+    throw new HttpError(400, (err as Error).message)
+  }
 
   const id = randomUUID()
   tx(() => {

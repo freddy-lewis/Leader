@@ -1,3 +1,23 @@
+import { useEffect, useState } from "react"
+
+import { api } from "@/lib/api"
+
+/** The People master list, loaded once per page. */
+export function usePeople() {
+  const [people, setPeople] = useState<Person[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    api<Person[]>("GET", "/people")
+      .then((p) => !cancelled && setPeople(p))
+      .catch((e: Error) => !cancelled && setError(e.message))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return { people, error }
+}
+
 export interface Registration {
   listId: string
   fileName: string
@@ -66,6 +86,15 @@ export function buildFacet(people: Person[], field: "organisation" | "role"): Fa
     .sort((a, b) =>
       a.key === NOT_SPECIFIED ? 1 : b.key === NOT_SPECIFIED ? -1 : b.count - a.count || a.label.localeCompare(b.label),
     )
+}
+
+/** Count how many people have each value (a person counts once per value), most common first. */
+export function countValues(people: Person[], values: (p: Person) => string[]): FacetOption[] {
+  const counts = new Map<string, number>()
+  for (const p of people) for (const v of new Set(values(p))) counts.set(v, (counts.get(v) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 }
 
 /** Display order for classified groups (least to most senior, then other kinds of work). */
