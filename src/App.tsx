@@ -51,7 +51,7 @@ export default function App() {
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar route={route === "/event" ? "/events" : route} eventCount={events.length} />
+        <AppSidebar route={route === "/event" || route === "/events/new" ? "/events" : route} eventCount={events.length} />
         <SidebarInset className="min-w-0">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger className="-ml-1" />

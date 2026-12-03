@@ -23,7 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { DataTable } from "@/components/data-table"
-import { UploadZone } from "@/components/upload-zone"
+import { UploadButton } from "@/components/upload-zone"
 import { ImportReview, reviewBody, type ImportPreview, type ReviewDecisions } from "@/components/import-review"
 import { api } from "@/lib/api"
 import type { Dataset } from "@/lib/csv"
@@ -122,7 +122,11 @@ function ListIndex({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Guest list" description="Import guest exports (CSV) and link each one to its event." />
+      <PageHeader
+        title="Guest list"
+        description="Import guest exports (CSV) and link each one to its event. Saved on this computer only."
+        action={!pending && <UploadButton onLoad={setPending} />}
+      />
 
       {error && (
         <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -142,7 +146,11 @@ function ListIndex({
           }}
         />
       ) : (
-        <UploadZone onLoad={setPending} className={lists && lists.length > 0 ? "mt-0" : undefined} />
+        lists?.length === 0 && (
+          <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+            No guest lists yet. Use Upload CSV to import a Luma export.
+          </p>
+        )
       )}
 
       {lists && lists.length > 0 && (

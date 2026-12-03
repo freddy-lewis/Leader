@@ -2,7 +2,6 @@ import type { ComponentType } from "react"
 import {
   BarChart3Icon,
   CalendarDaysIcon,
-  CalendarPlusIcon,
   ContactIcon,
   MailIcon,
   ScanLineIcon,
@@ -40,7 +39,6 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       label: "Events",
       items: [
         { title: "All events", icon: CalendarDaysIcon, route: "/events", badge: eventCount || undefined },
-        { title: "Create event", icon: CalendarPlusIcon, route: "/events/new" },
       ],
     },
     {
