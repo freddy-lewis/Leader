@@ -221,6 +221,42 @@ const migrations: string[] = [
   ALTER TABLE events ADD COLUMN luma_url TEXT NOT NULL DEFAULT '';
   ALTER TABLE events ADD COLUMN speakers TEXT NOT NULL DEFAULT '[]';
   `,
+
+  // v13: guest emails. Demo only: emails are kept here as an outbox, never
+  // delivered. A send is one press of Send (invite, reminder or test); each
+  // message is one email in it, and its id doubles as the RSVP link token.
+  // RSVP answers are per event and identity key, so the latest answer wins
+  // whichever email it came from. Test messages use the key 'test:<email>'.
+  `
+  CREATE TABLE email_sends (
+    id              TEXT PRIMARY KEY,
+    event_id        TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    kind            TEXT NOT NULL,          -- 'invite' | 'reminder' | 'test'
+    subject         TEXT NOT NULL,          -- template, before fields are filled in
+    body            TEXT NOT NULL,
+    recipient_count INTEGER NOT NULL,
+    sent_at         TEXT NOT NULL
+  );
+  CREATE TABLE email_messages (
+    id       TEXT PRIMARY KEY,
+    send_id  TEXT NOT NULL REFERENCES email_sends (id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    key      TEXT NOT NULL,
+    name     TEXT NOT NULL,
+    email    TEXT NOT NULL,
+    subject  TEXT NOT NULL,                 -- as sent, fields filled in
+    body     TEXT NOT NULL,
+    sent_at  TEXT NOT NULL
+  );
+  CREATE INDEX email_messages_event ON email_messages (event_id, key);
+  CREATE TABLE event_rsvps (
+    event_id    TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    key         TEXT NOT NULL,
+    answer      TEXT NOT NULL,              -- 'yes' | 'no'
+    answered_at TEXT NOT NULL,
+    PRIMARY KEY (event_id, key)
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

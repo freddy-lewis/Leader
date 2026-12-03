@@ -398,7 +398,7 @@ export function purgeRemoved(removedId: string) {
 // ---------- Event invites ----------
 
 /** Identity keys of everyone on the master list, by person id. */
-function keysByPerson() {
+export function keysByPerson() {
   const keys = new Map<string, string[]>()
   const add = (id: string, k: string) => keys.set(id, [...(keys.get(id) ?? []), k])
   for (const r of db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[])

@@ -4,10 +4,11 @@ A small event manager. Create events and import guest exports (CSV) to browse th
 
 ## Features
 
-- **Sidebar navigation:** All events, Create event, People master list, Guest list, Analytics (Check-in, Email guests and Settings are placeholders marked "Soon")
+- **Sidebar navigation:** All events, People master list, Recycle bin, Guest list, Email guests, Analytics (Check-in and Settings are placeholders marked "Soon"). Create event is a button on All events.
 - **Events:** create (with partners and topics), tag topics on existing events, list as Upcoming / Past / All with registrant counts, delete. Events can be undated (e.g. "Miscellaneous events").
 - **Event page:** click an event to see its details, Luma link, topics, speakers (grouped by talk, editable, with the Luma link) and attendees: registered, first-time and returning counts, a status breakdown, a searchable attendee table that opens each person's panel, and CSV export.
 - **Guests to invite:** when creating an event, or from an event's menu (Add / Edit guests), build an invite list from the People master list. Filter by the guest lists people were on, their interests (with a one-click "Match this event's topics"), and seniority; filters of different kinds narrow each other, and several values in one filter widen it. Add the matches, remove anyone one by one, and export the list as a CSV for Luma. Picks are stored by email and LinkedIn, so they survive people rebuilds. People with neither can't be picked.
+- **Email guests (demo):** write an invite for an event's guests to invite, with fields filled in per guest (`{first_name}`, `{event_name}`, `{event_date}`, `{event_time}`, `{location}`) and a live preview. Send a test to any address, then send to everyone not yet emailed about the event. A reminder goes once to each guest who was emailed but hasn't replied or registered. **Nothing is delivered:** every email is saved to the event's outbox in the database, where it can be opened. Each email has Yes / No buttons that open Leader's own RSVP page (`#/rsvp/<email id>`), and the answers show on the Email guests page (Going, Can't go, waiting). Answers to test emails aren't counted. Open it from the sidebar or an event's Email guests button.
 - **Guest lists:** import a `.csv` and link it to an event. Event details written above the header row (title, `Date:`, `Venue:`, `Partner:`) are read automatically and pre-fill a new event. A list's event can be changed later.
   - **Import review:** before a list is saved, Leader shows how it matches the master list: people already on it (by email or LinkedIn), new people, and people in the recycle bin (skipped). It flags *possible duplicates* (same first and last name as someone on the list, but a different email or LinkedIn) for you to mark as the same person or different people, and *changed details* (a new organisation or job title, when this event is the person's latest) to accept or keep as they are. Nothing is saved until you choose Save. "Same person" is remembered (`person_links`), and "Keep current" holds that value until a later import's review accepts a new one.
 - **People master list:** everyone across all guest lists.
@@ -65,6 +66,12 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | DELETE | `/api/events/:id` | Delete an event |
 | GET | `/api/events/:id/guests` | Ids of the people on an event's invite list |
 | PUT | `/api/events/:id/guests` | Replace an event's invite list: `{ guestIds }` (also accepted by `POST /api/events`) |
+| GET | `/api/events/:id/emails` | Email status of each guest to invite, counts, and the event's outbox |
+| POST | `/api/events/:id/emails` | "Send" (save to the outbox) `{ kind: invite \| reminder \| test, subject, body, to? }`; `to` is for tests |
+| POST | `/api/events/:id/emails/preview` | Fill in a draft for the first recipient: `{ kind, subject, body }` |
+| GET | `/api/events/:id/emails/:sendId` | Every email in one send, with RSVP answers |
+| GET | `/api/emails/:id` | One email with its event and RSVP answer |
+| POST | `/api/emails/:id/rsvp` | Record an answer: `{ answer: yes \| no }` |
 | GET | `/api/guest-lists` | List imported guest lists |
 | POST | `/api/guest-lists` | Import `{ fileName, header, rows, eventId?, review? }`; `review` holds the import review's decisions: `{ merges: [{ key, personId }], keep / accept: [{ personId, field }] }` |
 | POST | `/api/guest-lists/preview` | Review a list before importing (saves nothing): `{ header, rows, eventId? \| eventDate? }` |
