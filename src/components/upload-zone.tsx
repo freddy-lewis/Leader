@@ -1,13 +1,12 @@
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import { UploadIcon } from "lucide-react"
 import { toast } from "react-toastify"
 
-import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 import { toDataset, type Dataset } from "@/lib/csv"
 
-export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => void; className?: string }) {
+export function UploadButton({ onLoad, label = "Upload CSV" }: { onLoad: (data: Dataset) => void; label?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [dragging, setDragging] = useState(false)
 
   async function handleFile(file: File | undefined) {
     if (!file) return
@@ -23,33 +22,11 @@ export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => v
   }
 
   return (
-    <div className={cn("mx-auto mt-[12vh] w-full max-w-xl text-center", className)}>
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        onDragEnter={(e) => {
-          e.preventDefault()
-          setDragging(true)
-        }}
-        onDragOver={(e) => e.preventDefault()}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragging(false)
-          handleFile(e.dataTransfer.files[0])
-        }}
-        className={cn(
-          "flex w-full cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed bg-card px-6 py-14 text-muted-foreground transition-colors",
-          "hover:border-primary/60 hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-          dragging && "border-primary bg-muted",
-        )}
-      >
-        <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-muted">
-          <UploadIcon className="size-5 text-foreground" />
-        </div>
-        <span className="text-base font-medium text-foreground">Drop a CSV file here</span>
-        <span className="text-sm">or click to choose one</span>
-      </button>
+    <>
+      <Button onClick={() => inputRef.current?.click()} title="Guests are saved to the Leader database on this computer">
+        <UploadIcon />
+        {label}
+      </Button>
       <input
         ref={inputRef}
         type="file"
@@ -60,9 +37,6 @@ export function UploadZone({ onLoad, className }: { onLoad: (data: Dataset) => v
           e.target.value = ""
         }}
       />
-      <p className="mt-4 text-sm text-muted-foreground">
-        Guests are saved to the Leader database on this computer, not sent to any outside service.
-      </p>
-    </div>
+    </>
   )
 }
