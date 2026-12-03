@@ -18,6 +18,7 @@ import {
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, setPersonSeniority } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
+import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
 const HOST = "127.0.0.1" // local only: the database holds guests' personal details
@@ -32,6 +33,13 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["DELETE", /^\/api\/events\/([\w-]+)$/, ([id]) => deleteEvent(id)],
   ["GET", /^\/api\/events\/([\w-]+)\/guests$/, ([id]) => getInvites(id)],
   ["PUT", /^\/api\/events\/([\w-]+)\/guests$/, ([id], body) => putInvites(id, body)],
+  // Guest emails (demo outbox: nothing is delivered).
+  ["GET", /^\/api\/events\/([\w-]+)\/emails$/, ([id]) => emailOverview(id)],
+  ["POST", /^\/api\/events\/([\w-]+)\/emails$/, ([id], body) => sendEmails(id, body)],
+  ["POST", /^\/api\/events\/([\w-]+)\/emails\/preview$/, ([id], body) => previewEmail(id, body)],
+  ["GET", /^\/api\/events\/([\w-]+)\/emails\/([\w-]+)$/, ([id, sendId]) => getSend(id, sendId)],
+  ["GET", /^\/api\/emails\/([\w-]+)$/, ([id]) => getMessage(id)],
+  ["POST", /^\/api\/emails\/([\w-]+)\/rsvp$/, ([id], body) => answerRsvp(id, body)],
   ["GET", /^\/api\/guest-lists$/, () => listGuestLists()],
   ["POST", /^\/api\/guest-lists$/, (_, body) => createGuestList(body)],
   ["POST", /^\/api\/guest-lists\/preview$/, (_, body) => previewGuestList(body)],

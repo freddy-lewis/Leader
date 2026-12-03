@@ -14,11 +14,15 @@ import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
 import { RecycleBinPage } from "@/pages/recycle-bin-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
+import { EmailsPage } from "@/pages/emails-page"
+import { RsvpPage } from "@/pages/rsvp-page"
 
 const TITLES: Record<Route, string> = {
   "/events": "All events",
   "/events/new": "Create event",
   "/event": "Event",
+  "/emails": "Email guests",
+  "/rsvp": "RSVP",
   "/guests": "Guest list",
   "/people": "People",
   "/recycle-bin": "Recycle bin",
@@ -38,7 +42,7 @@ function useSystemTheme() {
 
 export default function App() {
   useSystemTheme()
-  const { route, eventId } = useRoute()
+  const { route, eventId, token } = useRoute()
   const { events, loading, error, reload, addEvent, updateEvent, deleteEvent } = useEvents()
   // Lives here so the open guest list survives switching pages.
   const [openListId, setOpenListId] = useState<string | null>(null)
@@ -47,6 +51,9 @@ export default function App() {
     const name = route === "/event" ? events.find((e) => e.id === eventId)?.name : undefined
     document.title = `${name ?? TITLES[route]} · Leader`
   }, [route, eventId, events])
+
+  // A guest's RSVP page stands alone, without Leader's sidebar.
+  if (route === "/rsvp" && token) return <RsvpPage token={token} />
 
   return (
     <TooltipProvider>
@@ -83,6 +90,7 @@ export default function App() {
                 }}
               />
             )}
+            {route === "/emails" && <EmailsPage events={events} eventId={eventId} loading={loading} />}
             {route === "/guests" && (
               <GuestsPage openId={openListId} onOpen={setOpenListId} events={events} onEventsChanged={reload} />
             )}

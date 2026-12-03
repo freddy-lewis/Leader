@@ -53,7 +53,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Guest list", icon: UsersIcon, route: "/guests" },
         { title: "Check-in", icon: ScanLineIcon },
-        { title: "Email guests", icon: MailIcon },
+        { title: "Email guests", icon: MailIcon, route: "/emails" },
       ],
     },
     {
