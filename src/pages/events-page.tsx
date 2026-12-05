@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { CalendarPlusIcon, DownloadIcon, HandshakeIcon, MailPlusIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
+import { ArrowLeftIcon, CalendarPlusIcon, DownloadIcon, HandshakeIcon, MailPlusIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -434,18 +434,45 @@ export function PageHeader({
   title,
   description,
   action,
+  back,
 }: {
   title: string
   description?: string
   action?: React.ReactNode
+  /** A back button shown top left, above the title. */
+  back?: BackTo
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    <div className="flex flex-col items-start gap-3">
+      {back && <BackButton {...back} />}
+      <div className="flex w-full flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {action}
       </div>
-      {action}
     </div>
+  )
+}
+
+export type BackTo = { label: string } & ({ href: string } | { onClick: () => void })
+
+/** The back button every sub-page uses, top left above its title. */
+export function BackButton(back: BackTo) {
+  const content = (
+    <>
+      <ArrowLeftIcon />
+      {back.label}
+    </>
+  )
+  return "href" in back ? (
+    <Button variant="outline" size="sm" asChild>
+      <a href={back.href}>{content}</a>
+    </Button>
+  ) : (
+    <Button variant="outline" size="sm" onClick={back.onClick}>
+      {content}
+    </Button>
   )
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { ArrowLeftIcon, FileSpreadsheetIcon, Trash2Icon } from "lucide-react"
+import { FileSpreadsheetIcon, Trash2Icon } from "lucide-react"
 import { toast } from "react-toastify"
 
 import { Button } from "@/components/ui/button"
@@ -426,12 +426,7 @@ function OpenList({ id, onClose }: { id: string; onClose: () => void }) {
       <PageHeader
         title={list?.eventName ?? "Guest list"}
         description={list ? `${list.fileName} · ${list.rowCount.toLocaleString()} rows · ${list.registrantCount.toLocaleString()} registrants` : undefined}
-        action={
-          <Button variant="outline" size="sm" onClick={onClose}>
-            <ArrowLeftIcon />
-            All guest lists
-          </Button>
-        }
+        back={{ label: "All guest lists", onClick: onClose }}
       />
       {error ? (
         <p role="alert" className="text-sm text-destructive">{error}</p>

@@ -33,7 +33,7 @@ import { emailsHref, href } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { allTopics } from "@/lib/topics"
 import { cn } from "@/lib/utils"
-import { GuestsDialog, TopicsDialog } from "@/pages/events-page"
+import { BackButton, GuestsDialog, TopicsDialog } from "@/pages/events-page"
 
 // Statuses that mean someone registered, best first (for people with several rows).
 const STATUS_ORDER = ["checked in", "approved", "confirmed", "accepted", "going", "registered", "waitlist", "waitlisted"]
@@ -128,13 +128,8 @@ export function EventDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Button variant="ghost" size="sm" className="-ml-2 mb-2" asChild>
-          <a href={href("/events")}>
-            <ArrowLeftIcon />
-            All events
-          </a>
-        </Button>
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <BackButton label="All events" href={href("/events")} />
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-2xl font-semibold tracking-tight">{event.name}</h1>
