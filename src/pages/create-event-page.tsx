@@ -84,7 +84,11 @@ export function CreateEventPage({
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader title="Create event" description="Set the basics. You can import guests afterwards." />
+      <PageHeader
+        title="Create event"
+        description="Set the basics. You can import guests afterwards."
+        back={{ label: "All events", href: href("/events") }}
+      />
 
       <Card>
         <form onSubmit={submit} noValidate>
