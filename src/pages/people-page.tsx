@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "react-toastify"
 import {
   flexRender,
@@ -198,6 +198,10 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
   const [orgTypes, setOrgTypes] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
+  // Which filter list is open, so the stat cards above can open one.
+  const [openFacet, setOpenFacet] = useState<"org" | "role" | null>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const showTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
   useEffect(() => {
@@ -300,6 +304,17 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     initialState: { pagination: { pageSize: 50 } },
   })
 
+  function clearFilters() {
+    setQuery("")
+    setOrgs(new Set())
+    setRoles(new Set())
+    setEventIds(new Set())
+    setTopicKeys(new Set())
+    setEngines(new Set())
+    setSeniorities(new Set())
+    setOrgTypes(new Set())
+  }
+
   const labelOf = (opts: FacetOption[], key: string) =>
     key === NOT_SPECIFIED ? "Not specified" : (opts.find((o) => o.key === key)?.label ?? key)
 
@@ -378,10 +393,18 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       {header}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="People" value={people.length} />
-        <Stat label="Organisations" value={count(allOrgs)} />
-        <Stat label="Roles" value={count(allRoles)} />
-        <Stat label="Showing" value={filtered.length} />
+        <Stat
+          label="People"
+          value={people.length}
+          hint="Show everyone"
+          onClick={() => {
+            clearFilters()
+            showTable()
+          }}
+        />
+        <Stat label="Organisations" value={count(allOrgs)} hint="List organisations" onClick={() => setOpenFacet("org")} />
+        <Stat label="Roles" value={count(allRoles)} hint="List roles" onClick={() => setOpenFacet("role")} />
+        <Stat label="Showing" value={filtered.length} hint="Go to the list" onClick={showTable} />
       </div>
       <PersonSheet
         person={selected}
@@ -433,8 +456,24 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
             className="pl-8"
           />
         </div>
-        <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
-        <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
+        <FacetFilter
+          title="Organisation"
+          icon={Building2Icon}
+          options={orgOptions}
+          selected={orgs}
+          onChange={setOrgs}
+          open={openFacet === "org"}
+          onOpenChange={(o) => setOpenFacet(o ? "org" : null)}
+        />
+        <FacetFilter
+          title="Role"
+          icon={BriefcaseIcon}
+          options={roleOptions}
+          selected={roles}
+          onChange={setRoles}
+          open={openFacet === "role"}
+          onOpenChange={(o) => setOpenFacet(o ? "role" : null)}
+        />
         <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {hasOrgTypes && (
           <FacetFilter title="Org type" icon={Building2Icon} options={orgTypeOptions} selected={orgTypes} onChange={setOrgTypes} />
@@ -446,16 +485,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
-              setQuery("")
-              setOrgs(new Set())
-              setRoles(new Set())
-              setEventIds(new Set())
-              setTopicKeys(new Set())
-              setEngines(new Set())
-              setSeniorities(new Set())
-              setOrgTypes(new Set())
-            }}
+            onClick={clearFilters}
           >
             Reset
             <XIcon />
@@ -499,7 +529,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </div>
       )}
 
-      <div className="max-h-[calc(100vh-24rem)] min-h-64 overflow-auto rounded-xl border bg-card">
+      <div ref={tableRef} className="max-h-[calc(100vh-24rem)] min-h-64 scroll-mt-4 overflow-auto rounded-xl border bg-card">
         <Table className="min-w-[1200px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((hg) => (
@@ -608,12 +638,20 @@ function Chip({ kind, label, onRemove }: { kind: string; label: string; onRemove
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, hint, onClick }: { label: string; value: number; hint: string; onClick: () => void }) {
   return (
-    <Card size="sm" className="gap-0 py-3">
-      <CardContent>
-        <div className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</div>
-        <div className="text-xs text-muted-foreground">{label}</div>
+    <Card size="sm" className="gap-0 py-0 transition-colors hover:bg-muted/50">
+      <CardContent className="p-0">
+        <button
+          type="button"
+          onClick={onClick}
+          title={hint}
+          aria-label={`${value.toLocaleString()} ${label}: ${hint}`}
+          className="w-full cursor-pointer rounded-xl px-(--card-spacing) py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <div className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</div>
+          <div className="text-xs text-muted-foreground">{label}</div>
+        </button>
       </CardContent>
     </Card>
   )
