@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { FileSpreadsheetIcon, GaugeIcon, SearchIcon, SparklesIcon, TagsIcon, UserPlusIcon, XIcon } from "lucide-react"
+import { BriefcaseIcon, FileSpreadsheetIcon, GaugeIcon, SearchIcon, SparklesIcon, TagsIcon, UserPlusIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,6 +34,7 @@ export function GuestPicker({
 }) {
   const [lists, setLists] = useState<Set<string>>(new Set())
   const [interests, setInterests] = useState<Set<string>>(new Set())
+  const [roles, setRoles] = useState<Set<string>>(new Set())
   const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState("")
 
@@ -44,10 +45,11 @@ export function GuestPicker({
     return new Map(people.map((p) => [p.id, personTopics(p, eventsById).map((t) => t.topic)]))
   }, [people, events])
 
-  const { matching, listOptions, interestOptions, seniorityOptions } = useMemo(() => {
+  const { matching, listOptions, interestOptions, roleOptions, seniorityOptions } = useMemo(() => {
     const filters = {
       list: (p: Person) => !lists.size || p.registrations.some((r) => lists.has(r.listId)),
       interest: (p: Person) => !interests.size || (topicsById.get(p.id) ?? []).some((t) => interests.has(t)),
+      role: (p: Person) => !roles.size || roles.has(p.roleGroup ?? NOT_SPECIFIED),
       seniority: (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED),
     }
     // Each filter's counts apply the other filters, so you can see what's left to pick.
@@ -70,17 +72,18 @@ export function GuestPicker({
       .sort((a, b) => b[1].date.localeCompare(a[1].date) || a[1].label.localeCompare(b[1].label))
       .map(([key, m]) => ({ key, label: m.label, count: listCounts.find((c) => c.key === key)?.count ?? 0 }))
 
-    const anyFilter = lists.size + interests.size + seniorities.size > 0
+    const anyFilter = lists.size + interests.size + roles.size + seniorities.size > 0
     return {
       matching: anyFilter ? candidates.filter((p) => Object.values(filters).every((f) => f(p))) : [],
       listOptions,
       interestOptions: countValues(candidates.filter(except("interest")), (p) => topicsById.get(p.id) ?? []),
+      roleOptions: groupFacet(candidates.filter(except("role")), "roleGroup"),
       seniorityOptions: groupFacet(candidates.filter(except("seniority")), "seniority"),
     }
-  }, [candidates, lists, interests, seniorities, topicsById])
+  }, [candidates, lists, interests, roles, seniorities, topicsById])
 
   const toAdd = matching.filter((p) => !value.has(p.id))
-  const anyFilter = lists.size + interests.size + seniorities.size > 0
+  const anyFilter = lists.size + interests.size + roles.size + seniorities.size > 0
   const topicsApplied = eventTopics.length > 0 && eventTopics.every((t) => interests.has(t)) && interests.size === eventTopics.length
 
   // The invite list, alphabetical, with a quick search.
@@ -101,6 +104,7 @@ export function GuestPicker({
   const clearFilters = () => {
     setLists(new Set())
     setInterests(new Set())
+    setRoles(new Set())
     setSeniorities(new Set())
   }
 
@@ -110,6 +114,7 @@ export function GuestPicker({
         <div className="flex flex-wrap items-center gap-2">
           <FacetFilter title="Guest list" icon={FileSpreadsheetIcon} options={listOptions} selected={lists} onChange={setLists} />
           <FacetFilter title="Interests" plural="interests" icon={TagsIcon} options={interestOptions} selected={interests} onChange={setInterests} />
+          <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
           <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
           {eventTopics.length > 0 && (
             <Button
@@ -129,7 +134,7 @@ export function GuestPicker({
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <p className="mr-auto text-muted-foreground" aria-live="polite">
             {!anyFilter
-              ? "Pick a guest list, interests or seniority to find people."
+              ? "Pick a guest list, interests, role or seniority to find people."
               : matching.length === 0
                 ? "Nobody matches all of these filters."
                 : `${matching.length.toLocaleString()} ${matching.length === 1 ? "person matches" : "people match"}${

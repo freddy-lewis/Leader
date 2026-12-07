@@ -39,6 +39,8 @@ export interface Person {
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
   seniorityManual: boolean // true when seniority was set by hand for this person
+  roleGroup: string | null // job title deduplicated into a type of work by Jev (or by hand); null when no title or not classified yet
+  roleGroupManual: boolean // true when the role was set by hand for this person
   orgType: string | null // organisation grouped the same way
   firstSeenAt: string
   registrations: Registration[] // oldest event first
@@ -108,11 +110,28 @@ export const SENIORITY_ORDER = [
   "Non-technical",
   "Unclear",
 ]
+/** Display order for role groups (engineering first, then other work, "Unclear" last). */
+export const ROLE_GROUP_ORDER = [
+  "Software engineering",
+  "Data engineering",
+  "AI/ML engineering",
+  "Data science & analytics",
+  "DevOps & infrastructure",
+  "Architecture",
+  "Product & design",
+  "Developer relations",
+  "Founder/Leadership",
+  "Consulting",
+  "Research & academia",
+  "Student",
+  "Business & other",
+  "Unclear",
+]
 export const ORG_TYPE_ORDER = ["College/University", "Startup", "Large company", "IT services", "Unclear"]
 
 /** Counts for a classified field, in its fixed order; people without a value are "Not specified". */
-export function groupFacet(people: Person[], field: "seniority" | "orgType"): FacetOption[] {
-  const order = field === "seniority" ? SENIORITY_ORDER : ORG_TYPE_ORDER
+export function groupFacet(people: Person[], field: "seniority" | "roleGroup" | "orgType"): FacetOption[] {
+  const order = { seniority: SENIORITY_ORDER, roleGroup: ROLE_GROUP_ORDER, orgType: ORG_TYPE_ORDER }[field]
   const counts = new Map<string, number>()
   for (const p of people) {
     const k = p[field] ?? NOT_SPECIFIED
