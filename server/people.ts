@@ -592,22 +592,28 @@ export function applyReview(review: unknown) {
 
 // ---------- Per-person overrides ----------
 
-/** Set (or clear, with null) a person's seniority by hand. Applies to this person only. */
-export function setPersonSeniority(id: string, value: unknown) {
+/** Fields that can be set by hand for one person, and the classification whose groups they take. */
+const PERSON_GROUPS = { seniority: "role", roleGroup: "roleGroup" } as const
+export type PersonGroupField = keyof typeof PERSON_GROUPS
+export const isPersonGroupField = (f: string): f is PersonGroupField => f in PERSON_GROUPS
+
+/** Set (or clear, with null) a person's seniority or role by hand. Applies to this person only. */
+export function setPersonGroup(id: string, field: PersonGroupField, value: unknown) {
   const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
   if (!person) return null
-  if (value !== null && !(typeof value === "string" && value in KINDS.role.labels)) {
-    throw new Error(`seniority must be null or one of: ${Object.keys(KINDS.role.labels).join(", ")}`)
+  const labels = KINDS[PERSON_GROUPS[field]].labels
+  if (value !== null && !(typeof value === "string" && value in labels)) {
+    throw new Error(`${field} must be null or one of: ${Object.keys(labels).join(", ")}`)
   }
   const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
   const keys = [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
   tx(() => {
-    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = 'seniority'")
-    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, 'seniority', ?, ?)")
+    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
+    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
     const now = new Date().toISOString()
     for (const k of keys) {
-      del.run(k)
-      if (value !== null) ins.run(k, value, now)
+      del.run(k, field)
+      if (value !== null) ins.run(k, field, value, now)
     }
   })
   return listPeople().find((p) => p.id === id) ?? null
@@ -696,10 +702,10 @@ export function listPeople() {
   }
 
   // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
-  const groups = { role: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
+  const groups = { role: new Map<string, string>(), roleGroup: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
   const personAnswers = new Map<string, { label: string; confidence: number }>()
   for (const c of db.prepare("SELECT kind, input, label, confidence, source FROM classifications").all() as {
-    kind: "role" | "org" | "person"
+    kind: "role" | "roleGroup" | "org" | "person"
     input: string
     label: string
     confidence: number | null
@@ -708,7 +714,7 @@ export function listPeople() {
     if (c.kind === "person") personAnswers.set(c.input, { label: c.label, confidence: c.source === "manual" ? 1 : (c.confidence ?? 0) })
     else groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
   }
-  const groupOf = (kind: "role" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
+  const groupOf = (kind: "role" | "roleGroup" | "org", value: string) => (value ? (groups[kind].get(normalise(value)) ?? null) : null)
 
   // Seniority set by hand for one person wins over the job-title classification.
   const seniorityOverride = (p: { id: string; linkedin: string }) => overrideOf(p, "seniority")
@@ -741,6 +747,9 @@ export function listPeople() {
     roleArea: p.role_area,
     seniority: seniorityOverride(p) ?? autoSeniority(p),
     seniorityManual: seniorityOverride(p) !== null,
+    // Job title deduplicated into a type of work (by Jev, or by hand for this person).
+    roleGroup: overrideOf(p, "roleGroup") ?? groupOf("roleGroup", p.role),
+    roleGroupManual: overrideOf(p, "roleGroup") !== null,
     orgType: groupOf("org", p.organisation),
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],

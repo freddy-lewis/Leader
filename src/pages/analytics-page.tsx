@@ -46,12 +46,12 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
   const all = useMemo(() => people ?? [], [people])
   const { filtered, orgOptions, roleOptions, seniorityOptions } = useMemo(() => {
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
-    const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
+    const inRoles = (p: Person) => !roles.size || roles.has(p.roleGroup ?? NOT_SPECIFIED)
     const inSeniority = (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED)
     return {
       filtered: all.filter((p) => inOrgs(p) && inRoles(p) && inSeniority(p)),
       orgOptions: buildFacet(all.filter((p) => inRoles(p) && inSeniority(p)), "organisation"),
-      roleOptions: buildFacet(all.filter((p) => inOrgs(p) && inSeniority(p)), "role"),
+      roleOptions: groupFacet(all.filter((p) => inOrgs(p) && inSeniority(p)), "roleGroup"),
       seniorityOptions: groupFacet(all.filter((p) => inOrgs(p) && inRoles(p)), "seniority"),
     }
   }, [all, orgs, roles, seniorities])
@@ -136,6 +136,11 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         }}
         onSetSeniority={async (p, seniority) => {
           const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
+        onSetRoleGroup={async (p, roleGroup) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { roleGroup })
           setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
           setSelected(updated)
         }}
@@ -224,7 +229,13 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest)." data={stats.topOrgs} />
-        <TopList title="Top roles" dimension="Role" description="People per job title (10 largest)." data={stats.topRoles} />
+        <TopList
+          title="People by role"
+          dimension="Role"
+          description="Job titles deduplicated by Jev into types of work, whatever the seniority."
+          data={stats.roles}
+          empty="No job titles have been grouped into roles yet."
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -267,7 +278,7 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
     people: counts.filter((c) => (n === 5 ? c >= 5 : c === n)).length,
   }))
 
-  const top = (list: Person[], field: "organisation" | "role") =>
+  const top = (list: Person[], field: "organisation") =>
     buildFacet(list, field)
       .filter((o) => o.key !== NOT_SPECIFIED)
       .slice(0, 10)
@@ -323,7 +334,10 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
       .filter((e) => e.firstTime + e.returning > 0),
     frequency: freq,
     topOrgs: top(people, "organisation"),
-    topRoles: top(people, "role"),
+    roles: groupFacet(people, "roleGroup")
+      .filter((o) => o.key !== NOT_SPECIFIED && o.key !== "Unclear")
+      .sort((a, b) => b.count - a.count)
+      .map((o) => ({ label: o.label, people: o.count })),
     loyalOrgs: top(people.filter((p) => eventCount(p) >= 2), "organisation"),
   }
 }

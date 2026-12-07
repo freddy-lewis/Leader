@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
-import { SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
+import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { personTopics } from "@/lib/topics"
 
 const fmt = (date: string) =>
@@ -21,6 +21,7 @@ export function PersonSheet({
   onOpenChange,
   onRemove,
   onSetSeniority,
+  onSetRoleGroup,
 }: {
   person: Person | null
   events: LeaderEvent[]
@@ -29,12 +30,14 @@ export function PersonSheet({
   onRemove?: (p: Person) => Promise<void>
   /** Set this person's seniority by hand (null = back to automatic). Read-only when omitted. */
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
+  /** Set this person's role by hand (null = back to automatic). Read-only when omitted. */
+  onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
 }) {
   return (
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
         {person && (
-          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} />
+          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} />
         )}
       </SheetContent>
     </Sheet>
@@ -46,11 +49,13 @@ function PersonDetail({
   events,
   onRemove,
   onSetSeniority,
+  onSetRoleGroup,
 }: {
   person: Person
   events: LeaderEvent[]
   onRemove?: (p: Person) => Promise<void>
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
+  onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
 }) {
   const [removing, setRemoving] = useState(false)
   const dated = p.registrations.filter((r) => r.eventDate)
@@ -65,6 +70,11 @@ function PersonDetail({
         <SheetDescription className="flex flex-col gap-1">
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {!onSetRoleGroup && p.roleGroup && p.roleGroup !== "Unclear" && (
+                <Badge variant="secondary" className="font-normal" title="Job title grouped by Jev">
+                  {p.roleGroup}
+                </Badge>
+              )}
               {!onSetSeniority && p.seniority && p.seniority !== "Unclear" && (
                 <Badge variant="secondary" className="font-normal" title="Grouped by Jev from their registration answers">
                   {p.seniority}
@@ -108,7 +118,28 @@ function PersonDetail({
           )}
         </div>
 
-        {onSetSeniority && <SeniorityField person={p} onSet={onSetSeniority} />}
+        {(onSetRoleGroup || onSetSeniority) && (
+          <div className="flex flex-col gap-2">
+            {onSetRoleGroup && (
+              <GroupField
+                label="Role"
+                value={p.roleGroup}
+                manual={p.roleGroupManual}
+                options={ROLE_GROUP_ORDER}
+                onSet={(v) => onSetRoleGroup(p, v)}
+              />
+            )}
+            {onSetSeniority && (
+              <GroupField
+                label="Seniority"
+                value={p.seniority}
+                manual={p.seniorityManual}
+                options={SENIORITY_ORDER}
+                onSet={(v) => onSetSeniority(p, v)}
+              />
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2">
           <Stat icon={CalendarCheckIcon} label={total === 1 ? "Event" : "Events"} value={total} />
@@ -348,43 +379,51 @@ function Timeline({ person, events }: { person: Person; events: LeaderEvent[] })
 
 const AUTO = "__auto"
 
-/** Seniority with a dropdown to set it by hand for this person only. */
-function SeniorityField({ person: p, onSet }: { person: Person; onSet: (p: Person, s: string | null) => Promise<void> }) {
+/** A Jev group (role or seniority) with a dropdown to set it by hand for this person only. */
+function GroupField({
+  label,
+  value,
+  manual,
+  options,
+  onSet,
+}: {
+  label: string
+  value: string | null
+  manual: boolean
+  options: string[]
+  onSet: (v: string | null) => Promise<void>
+}) {
   const [saving, setSaving] = useState(false)
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Seniority</span>
-        <Select
-          value={p.seniorityManual ? (p.seniority ?? AUTO) : AUTO}
-          disabled={saving}
-          onValueChange={async (v) => {
-            setSaving(true)
-            try {
-              await onSet(p, v === AUTO ? null : v)
-            } catch (err) {
-              toast.error(`Couldn’t change the seniority: ${(err as Error).message}`)
-            } finally {
-              setSaving(false)
-            }
-          }}
-        >
-          <SelectTrigger size="sm" className="min-w-52" aria-label="Seniority">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO}>
-              {p.seniorityManual ? "Automatic" : `${p.seniority ?? "Not specified"} (automatic)`}
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="w-16 text-muted-foreground">{label}</span>
+      <Select
+        value={manual ? (value ?? AUTO) : AUTO}
+        disabled={saving}
+        onValueChange={async (v) => {
+          setSaving(true)
+          try {
+            await onSet(v === AUTO ? null : v)
+          } catch (err) {
+            toast.error(`Couldn’t change the ${label.toLowerCase()}: ${(err as Error).message}`)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      >
+        <SelectTrigger size="sm" className="min-w-52" aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={AUTO}>{manual ? "Automatic" : `${value ?? "Not specified"} (automatic)`}</SelectItem>
+          {options.map((s) => (
+            <SelectItem key={s} value={s}>
+              {s}
             </SelectItem>
-            {SENIORITY_ORDER.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {p.seniorityManual && <span className="text-xs text-muted-foreground">Set by hand for this person</span>}
-      </div>
+          ))}
+        </SelectContent>
+      </Select>
+      {manual && <span className="text-xs text-muted-foreground">Set by hand for this person</span>}
     </div>
   )
 }

@@ -15,7 +15,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, setPersonSeniority } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
@@ -53,12 +53,13 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     if (!removed) throw new HttpError(404, "Person not found.")
     return removed
   }],
-  // Per-person seniority set by hand: { seniority: "<group>" } or { seniority: null } for automatic.
+  // Per-person seniority or role set by hand: { seniority | roleGroup: "<group>" }, or null for automatic.
   ["PATCH", /^\/api\/people\/([\w-]+)$/, ([id], body) => {
-    if (!("seniority" in body)) throw new HttpError(400, "Nothing to update.")
+    const field = Object.keys(body).find(isPersonGroupField)
+    if (!field) throw new HttpError(400, "Nothing to update.")
     let person
     try {
-      person = setPersonSeniority(id, body.seniority)
+      person = setPersonGroup(id, field, body[field])
     } catch (err) {
       throw new HttpError(400, (err as Error).message)
     }

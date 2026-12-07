@@ -111,13 +111,25 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
   },
   {
     id: "role",
-    header: "Role",
+    header: "Job title",
     accessorFn: (p) => p.role,
     sortingFn: (a, b) => textSort(a.original.role, b.original.role),
     cell: ({ getValue }) => {
       const v = getValue<string>()
       return v ? <span title={v} className="inline-block max-w-64 truncate align-bottom">{v}</span> : <Empty />
     },
+  },
+  {
+    id: "roleGroup",
+    header: "Role",
+    accessorFn: (p) => p.roleGroup ?? "",
+    sortingFn: (a, b) => textSort(a.original.roleGroup ?? "", b.original.roleGroup ?? ""),
+    cell: ({ row: { original: p } }) =>
+      p.roleGroup ? (
+        <span className={cn("whitespace-nowrap", p.roleGroup === "Unclear" && "text-muted-foreground")}>{p.roleGroup}</span>
+      ) : (
+        <Empty />
+      ),
   },
   {
     id: "seniority",
@@ -222,7 +234,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     const mode = exactCount === 0 ? "close" : "exact"
     const matchesQuery = (p: Person) => matches(searchIndex.get(p.id)!, terms, mode)
     const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
-    const inRoles = (p: Person) => !roles.size || roles.has(facetKey(p.role))
+    const inRoles = (p: Person) => !roles.size || roles.has(p.roleGroup ?? NOT_SPECIFIED)
     const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
     const topicsOf = (p: Person) => (topicsById.get(p.id) ?? []).map((t) => t.topic)
     const inTopics = (p: Person) => !topicKeys.size || topicsOf(p).some((t) => topicKeys.has(t))
@@ -263,7 +275,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       closeMatches: mode === "close" && searched.length > 0,
       filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
       orgOptions: buildFacet(searched.filter(except("org")), "organisation"),
-      roleOptions: buildFacet(searched.filter(except("role")), "role"),
+      roleOptions: groupFacet(searched.filter(except("role")), "roleGroup"),
       eventOptions,
       topicOptions: countValues(searched.filter(except("topic")), topicsOf),
       engineOptions: countValues(searched.filter(except("engine")), (p) => p.engines),
@@ -274,7 +286,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const hasOrgTypes = useMemo(() => all.some((p) => p.orgType), [all])
 
   const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
-  const allRoles = useMemo(() => buildFacet(all, "role"), [all])
+  const allRoles = useMemo(() => groupFacet(all, "roleGroup"), [all])
 
   const table = useReactTable({
     data: filtered,
@@ -303,11 +315,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.registrations.map((r) => r.eventName ?? r.fileName).join("; "),
       (topicsById.get(p.id) ?? []).map((t) => t.topic).join("; "),
       p.engines.join("; "),
+      p.roleGroup ?? "",
       p.seniority ?? "",
       p.orgType ?? "",
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "seniority", "org_type"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type"],
       rows,
     )
     downloadCsv("people.csv", csv)
@@ -397,6 +410,16 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               : `Seniority for ${p.name || "this person"} is automatic again (${updated.seniority ?? "Not specified"})`,
           )
         }}
+        onSetRoleGroup={async (p, roleGroup) => {
+          const updated = await api<Person>("PATCH", `/people/${p.id}`, { roleGroup })
+          setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
+          setSelected(updated)
+          toast.success(
+            roleGroup
+              ? `Role set to ${roleGroup} for ${p.name || "this person"}`
+              : `Role for ${p.name || "this person"} is automatic again (${updated.roleGroup ?? "Not specified"})`,
+          )
+        }}
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -477,7 +500,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       )}
 
       <div className="max-h-[calc(100vh-24rem)] min-h-64 overflow-auto rounded-xl border bg-card">
-        <Table className="min-w-[1040px]">
+        <Table className="min-w-[1200px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id} className="hover:bg-transparent">

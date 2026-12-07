@@ -31,6 +31,26 @@ const SENIORITY_LABELS = {
   Unclear: "Not enough information to place them: the title is vague or missing, or not a job title.",
 }
 
+/** Type of work, regardless of seniority: many spellings of a job title collapse into one role. */
+const ROLE_GROUP_LABELS = {
+  "Software engineering":
+    "Software engineer or developer of any level: SDE, SWE, full stack, backend, frontend, mobile, product or application engineer, and their managers.",
+  "Data engineering":
+    "Data engineer, big data or ETL engineer, data platform engineer, analytics engineer, database developer, and their managers.",
+  "AI/ML engineering": "AI engineer, ML engineer, MLOps, GenAI or LLM engineer, deep learning or computer vision engineer, and their managers.",
+  "Data science & analytics": "Data scientist, data analyst, BI analyst, business or product analyst working with data, statistician.",
+  "DevOps & infrastructure": "DevOps, SRE, cloud, platform, infrastructure, systems, network or security engineer, database administrator.",
+  Architecture: "Solutions, data, cloud, software or enterprise architect.",
+  "Product & design": "Product manager, product owner, program or project manager, UX or product designer.",
+  "Developer relations": "Developer advocate, developer relations, technical evangelist, community manager for developers.",
+  "Founder/Leadership": "Founder, co-founder, CEO, CTO, CIO, VP, director, head of or a general manager whose area isn't named.",
+  Consulting: "Consultant or associate consultant whose technical area isn't named.",
+  "Research & academia": "Researcher, research scientist, professor, lecturer, teacher or PhD scholar.",
+  Student: "A student, intern, trainee, fresher or recent graduate.",
+  "Business & other": "Sales, marketing, HR, recruiting, operations, finance, legal, support or other non-technical work.",
+  Unclear: "Not enough information to place them: the title is vague (like 'Engineer' or 'Lead'), missing, or not a job title.",
+}
+
 export const KINDS = {
   role: {
     field: "role",
@@ -48,6 +68,13 @@ export const KINDS = {
       "An organisation of 'Student' or a college means a student. Many years in data with a plain 'Engineer' title suggests a senior engineer.",
     labels: SENIORITY_LABELS,
   },
+  roleGroup: {
+    field: "role",
+    question:
+      "What type of work does this job title describe? Ignore seniority: a senior, lead or junior title belongs with the same work. " +
+      "Common abbreviations: SDE and SWE are software engineers, SRE is site reliability, DE is data engineer.",
+    labels: ROLE_GROUP_LABELS,
+  },
   org: {
     field: "organisation",
     question: "What kind of organisation is this?",
@@ -64,8 +91,8 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS
 
 export function parseKind(v: unknown): Kind {
-  if (v === "role" || v === "org" || v === "person") return v
-  throw new HttpError(400, "kind must be 'role', 'person' or 'org'.")
+  if (v === "role" || v === "org" || v === "person" || v === "roleGroup") return v
+  throw new HttpError(400, "kind must be 'role', 'person', 'roleGroup' or 'org'.")
 }
 
 /** Same grouping the People filters use: case, spacing and trailing punctuation ignored. */
@@ -125,7 +152,7 @@ function distinctValues(kind: Kind) {
     const c = counts.get(input) ?? {
       input,
       example: value.trim(),
-      state: kind === "role" ? { job_title: value.trim() } : { organisation: value.trim() },
+      state: kind === "org" ? { organisation: value.trim() } : { job_title: value.trim() },
       people: 0,
     }
     c.people++

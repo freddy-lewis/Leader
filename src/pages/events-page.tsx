@@ -237,8 +237,8 @@ export function GuestsDialog({
     if (!people || !guests) return
     const rows = people
       .filter((p) => guests.has(p.id))
-      .map((p) => [p.name, p.email, p.organisation, p.role, p.seniority ?? "", p.linkedin])
-    downloadCsv(`${event.name} - guests.csv`, toCSV(["name", "email", "organisation", "role", "seniority", "linkedin"], rows))
+      .map((p) => [p.name, p.email, p.organisation, p.role, p.roleGroup ?? "", p.seniority ?? "", p.linkedin])
+    downloadCsv(`${event.name} - guests.csv`, toCSV(["name", "email", "organisation", "role", "role_group", "seniority", "linkedin"], rows))
     toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "guest" : "guests"}`)
   }
 

@@ -112,6 +112,7 @@ export function EventDetailPage({
       a.person.email,
       a.person.organisation,
       a.person.role,
+      a.person.roleGroup ?? "",
       a.person.seniority ?? "",
       a.status,
       a.firstTime ? "yes" : "no",
@@ -120,7 +121,7 @@ export function EventDetailPage({
     ])
     downloadCsv(
       `${event!.name} - attendees.csv`,
-      toCSV(["name", "email", "organisation", "role", "seniority", "status", "first_event", "events_attended", "linkedin"], rows),
+      toCSV(["name", "email", "organisation", "role", "role_group", "seniority", "status", "first_event", "events_attended", "linkedin"], rows),
     )
     toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "attendee" : "attendees"}`)
   }
