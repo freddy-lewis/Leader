@@ -15,6 +15,7 @@ import type { LeaderEvent } from "@/lib/events"
 import { NOT_SPECIFIED, countValues, groupFacet, usePeople, type Person } from "@/lib/people"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { personTopics } from "@/lib/topics"
+import { WIN_BACK_INFO } from "@/lib/feature-info"
 import { PageHeader } from "@/pages/events-page"
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -172,6 +173,7 @@ export function WinBackPage({ events }: { events: LeaderEvent[] }) {
   const header = (
     <PageHeader
       title="Win-back"
+      info={WIN_BACK_INFO}
       description="Regulars who have stopped coming. Invite them back before they drift away for good."
     />
   )

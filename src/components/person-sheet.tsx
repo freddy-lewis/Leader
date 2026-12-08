@@ -10,6 +10,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
+import { InfoTip } from "@/components/info-tip"
+import { ROLE_INFO, SENIORITY_INFO, type FeatureInfo } from "@/lib/feature-info"
 import { personTopics } from "@/lib/topics"
 
 const fmt = (date: string) =>
@@ -123,6 +125,7 @@ function PersonDetail({
             {onSetRoleGroup && (
               <GroupField
                 label="Role"
+                info={ROLE_INFO}
                 value={p.roleGroup}
                 manual={p.roleGroupManual}
                 options={ROLE_GROUP_ORDER}
@@ -132,6 +135,7 @@ function PersonDetail({
             {onSetSeniority && (
               <GroupField
                 label="Seniority"
+                info={SENIORITY_INFO}
                 value={p.seniority}
                 manual={p.seniorityManual}
                 options={SENIORITY_ORDER}
@@ -382,12 +386,14 @@ const AUTO = "__auto"
 /** A Jev group (role or seniority) with a dropdown to set it by hand for this person only. */
 function GroupField({
   label,
+  info,
   value,
   manual,
   options,
   onSet,
 }: {
   label: string
+  info: FeatureInfo
   value: string | null
   manual: boolean
   options: string[]
@@ -396,7 +402,10 @@ function GroupField({
   const [saving, setSaving] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="w-16 text-muted-foreground">{label}</span>
+      <span className="flex w-20 items-center gap-1 text-muted-foreground">
+        {label}
+        <InfoTip title={info.title}>{info.body}</InfoTip>
+      </span>
       <Select
         value={manual ? (value ?? AUTO) : AUTO}
         disabled={saving}

@@ -26,6 +26,9 @@ const statusRank = (s: string) => (STATUS_ORDER.indexOf(s) === -1 ? STATUS_ORDER
 
 const PAGE = 100
 
+/** Smart approvals only make sense before the event: today or later. */
+const isUpcoming = (e: LeaderEvent) => !!e.date && e.date >= todayISO()
+
 /** Everything about one event: details, topics, speakers and who registered. */
 export function EventDetailPage({
   eventId,
@@ -150,7 +153,7 @@ export function EventDetailPage({
               <UserPlusIcon />
               {event.inviteCount > 0 ? "Edit guests" : "Add guests"}
             </Button>
-            {event.registrantCount > 0 && (
+            {event.registrantCount > 0 && isUpcoming(event) && (
               <Button variant="outline" size="sm" asChild>
                 <a href={approvalsHref(event.id)}>
                   <ListChecksIcon />

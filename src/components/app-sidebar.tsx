@@ -4,7 +4,6 @@ import {
   CalendarDaysIcon,
   ContactIcon,
   HeartHandshakeIcon,
-  ListChecksIcon,
   MailIcon,
   ScanLineIcon,
   SettingsIcon,
@@ -55,7 +54,6 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       label: "Guests",
       items: [
         { title: "Guest list", icon: UsersIcon, route: "/guests" },
-        { title: "Approvals", icon: ListChecksIcon, route: "/approvals" },
         { title: "Check-in", icon: ScanLineIcon },
         { title: "Email guests", icon: MailIcon, route: "/emails" },
       ],

@@ -11,11 +11,13 @@ import { Toggle } from "@/components/ui/toggle"
 import { FacetFilter } from "@/components/facet-filter"
 import { PersonSheet } from "@/components/person-sheet"
 import { downloadCsv, toCSV } from "@/lib/csv"
-import type { LeaderEvent } from "@/lib/events"
+import { todayISO, type LeaderEvent } from "@/lib/events"
 import { facetKey, groupFacet, usePeople, type Person } from "@/lib/people"
 import { approvalsHref, eventHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { cn } from "@/lib/utils"
+import { InfoTip } from "@/components/info-tip"
+import { APPROVALS_INFO, SCORING_INFO } from "@/lib/feature-info"
 import { PageHeader } from "@/pages/events-page"
 
 /** Statuses that already hold a seat. Everyone else registered (waitlist, pending, registered) is a candidate. */
@@ -112,12 +114,14 @@ export function ApprovalsPage({ events, eventId }: { events: LeaderEvent[]; even
   const [selected, setSelected] = useState<Person | null>(null)
   const { overrides, save } = useOverrides(eventId)
 
-  // Events with registrants, newest first.
+  // Only upcoming events (today or later) with registrants, soonest first: approvals happen before an event.
+  const today = todayISO()
   const choices = useMemo(
-    () => events.filter((e) => e.registrantCount > 0).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")),
-    [events],
+    () => events.filter((e) => e.registrantCount > 0 && e.date && e.date >= today).sort((a, b) => a.date!.localeCompare(b.date!)),
+    [events, today],
   )
-  const event = events.find((e) => e.id === eventId) ?? null
+  const event = choices.find((e) => e.id === eventId) ?? null
+  const pastEvent = !event && eventId ? events.find((e) => e.id === eventId) : undefined
 
   const data = useMemo(() => {
     if (!people || !event) return null
@@ -219,8 +223,9 @@ export function ApprovalsPage({ events, eventId }: { events: LeaderEvent[]; even
   const header = (
     <PageHeader
       title="Smart approvals"
+      info={APPROVALS_INFO}
       description="Too many registrations for the seats? Rank who's waiting by what matters to you, then approve the top of the list in Luma."
-      back={event ? { label: event.name, href: eventHref(event.id) } : undefined}
+      back={event || pastEvent ? { label: (event ?? pastEvent)!.name, href: eventHref((event ?? pastEvent)!.id) } : undefined}
     />
   )
 
@@ -245,8 +250,14 @@ export function ApprovalsPage({ events, eventId }: { events: LeaderEvent[]; even
     return (
       <div className="flex flex-col gap-4">
         {header}
-        {eventPicker}
-        <p className="text-sm text-muted-foreground">Pick an event to rank the people waiting for a seat.</p>
+        {choices.length > 0 && eventPicker}
+        <p className="text-sm text-muted-foreground">
+          {pastEvent
+            ? `${pastEvent.name} has already happened. Smart approvals are for upcoming events.`
+            : choices.length
+              ? "Pick an upcoming event to rank the people waiting for a seat."
+              : "No upcoming events have registrations yet. Smart approvals appear on an upcoming event’s page once its guest list is imported."}
+        </p>
       </div>
     )
   if (!data || !plan) return <div className="flex flex-col gap-6">{header}<p className="text-sm text-muted-foreground">Loading registrations…</p></div>
@@ -291,7 +302,10 @@ export function ApprovalsPage({ events, eventId }: { events: LeaderEvent[]; even
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium">Prioritise</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-sm font-medium">Prioritise</p>
+          <InfoTip title={SCORING_INFO.title}>{SCORING_INFO.body}</InfoTip>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Toggle variant="outline" size="sm" pressed={returning} onPressedChange={setReturning} aria-label="Favour returning guests">
             Returning guests

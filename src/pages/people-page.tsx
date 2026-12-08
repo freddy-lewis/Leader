@@ -55,6 +55,8 @@ import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
+import { InfoTip } from "@/components/info-tip"
+import { ROLE_INFO, SENIORITY_INFO, type FeatureInfo } from "@/lib/feature-info"
 import { PageHeader } from "@/pages/events-page"
 
 const Empty = () => <span className="text-muted-foreground/50">—</span>
@@ -121,6 +123,7 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
   {
     id: "roleGroup",
     header: "Role",
+    meta: { info: ROLE_INFO },
     accessorFn: (p) => p.roleGroup ?? "",
     sortingFn: (a, b) => textSort(a.original.roleGroup ?? "", b.original.roleGroup ?? ""),
     cell: ({ row: { original: p } }) =>
@@ -133,6 +136,7 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
   {
     id: "seniority",
     header: "Seniority",
+    meta: { info: SENIORITY_INFO },
     accessorFn: (p) => p.seniority ?? "",
     sortingFn: (a, b) => textSort(a.original.seniority ?? "", b.original.seniority ?? ""),
     cell: ({ row: { original: p } }) =>
@@ -515,6 +519,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               <TableRow key={hg.id} className="hover:bg-transparent">
                 {hg.headers.map((h) => {
                   const sorted = h.column.getIsSorted()
+                  const info = (h.column.columnDef.meta as { info?: FeatureInfo } | undefined)?.info
                   return (
                     <TableHead key={h.id} className="px-1" aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}>
                       <Button
@@ -527,6 +532,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
                         {flexRender(h.column.columnDef.header, h.getContext())}
                         {sorted === "asc" ? <ArrowUpIcon /> : sorted === "desc" ? <ArrowDownIcon /> : <ChevronsUpDownIcon className="opacity-40" />}
                       </Button>
+                      {info && <InfoTip title={info.title}>{info.body}</InfoTip>}
                     </TableHead>
                   )
                 })}
