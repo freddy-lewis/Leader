@@ -42,9 +42,13 @@ export interface Person {
   roleGroup: string | null // job title deduplicated into a type of work by Jev (or by hand); null when no title or not classified yet
   roleGroupManual: boolean // true when the role was set by hand for this person
   orgType: string | null // organisation grouped the same way
+  speakerStatus: SpeakerStatus | null // speaker scouting: where asking them to speak stands; null if not asked
+  speakerNote: string
   firstSeenAt: string
   registrations: Registration[] // oldest event first
 }
+
+export type SpeakerStatus = "asked" | "yes" | "no" | "notFit"
 
 /** Distinct events a person registered for (a list without an event counts on its own). */
 export const eventCount = (p: Person) => new Set(p.registrations.map((r) => r.eventId ?? `list:${r.listId}`)).size
