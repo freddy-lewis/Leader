@@ -23,8 +23,6 @@ export function FacetFilter({
   selected,
   onChange,
   plural,
-  open,
-  onOpenChange,
 }: {
   title: string
   /** Plural for the search placeholder when adding "s" is wrong, e.g. "seniority levels". */
@@ -33,9 +31,6 @@ export function FacetFilter({
   options: FacetOption[]
   selected: Set<string>
   onChange: (next: Set<string>) => void
-  /** Control whether the list is open (e.g. to open it from elsewhere on the page). */
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
 }) {
   const toggle = (key: string) => {
     const next = new Set(selected)
@@ -53,7 +48,7 @@ export function FacetFilter({
   ]
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="border-dashed">
           <Icon className="size-3.5" />

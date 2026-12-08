@@ -35,7 +35,7 @@ Kinds in `server/classify.ts`. Each distinct normalised value is sent once and c
 - **Schema changes** go in `server/db.ts` as a new migration at the end of the list (tracked with `PRAGMA user_version`). Never edit an existing migration.
 - **Navigation:** the sidebar has no Create event item (it's a button on All events). Sub-pages have a back button at the top left, above the title (`PageHeader`'s `back` prop, or `BackButton`, in `src/pages/events-page.tsx`).
 - **Guest list upload** is a small "Upload CSV" button in the page header, not a large drop zone.
-- **People page lists** (Organisation and Role filters) are A–Z. The stat cards at the top open those lists or jump to the table.
+- **People page layout:** no stat cards. Search and Export on one row, filters on the next, then a one-line summary above the table ("139 of 2,365 people · 138 organisations · 1 role"). The Organisation and Role filter lists are A–Z.
 
 ## Open threads
 
