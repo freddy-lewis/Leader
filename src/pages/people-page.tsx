@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "react-toastify"
 import {
   flexRender,
@@ -29,7 +29,6 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -198,15 +197,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
   const [orgTypes, setOrgTypes] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
-  // Which filter list is open, so the stat cards above can open one.
-  const [openFacet, setOpenFacet] = useState<"org" | "role" | null>(null)
-  const tableRef = useRef<HTMLDivElement>(null)
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
-  // Jump to the table, sorted A–Z by name.
-  const showTable = () => {
-    setSorting([{ id: "name", desc: false }])
-    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
 
   useEffect(() => {
     let cancelled = false
@@ -387,7 +378,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const facetsOn =
     orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0 || seniorities.size > 0 || orgTypes.size > 0
   const filtering = query.trim() !== "" || facetsOn
-  const count = (opts: FacetOption[]) => opts.filter((o) => o.key !== NOT_SPECIFIED).length
+  // One-line summary of who's in the table: people, and the organisations and roles among them.
+  const distinct = (values: (string | null)[]) => new Set(values.filter((v) => v && v !== "Unclear").map((v) => facetKey(v!))).size
+  const orgCount = distinct(filtered.map((p) => p.organisation))
+  const roleCount = distinct(filtered.map((p) => p.roleGroup))
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`
   const { pageIndex, pageSize } = table.getState().pagination
   const from = filtered.length ? pageIndex * pageSize + 1 : 0
   const to = Math.min((pageIndex + 1) * pageSize, filtered.length)
@@ -396,20 +391,6 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     <div className="flex flex-col gap-4">
       {header}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat
-          label="People"
-          value={people.length}
-          hint="Show everyone"
-          onClick={() => {
-            clearFilters()
-            showTable()
-          }}
-        />
-        <Stat label="Organisations" value={count(allOrgs)} hint="List organisations" onClick={() => setOpenFacet("org")} />
-        <Stat label="Roles" value={count(allRoles)} hint="List roles" onClick={() => setOpenFacet("role")} />
-        <Stat label="Showing" value={filtered.length} hint="Go to the list" onClick={showTable} />
-      </div>
       <PersonSheet
         person={selected}
         events={events}
@@ -449,8 +430,9 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         }}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
+      <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1 sm:max-w-md">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
@@ -460,24 +442,14 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
             className="pl-8"
           />
         </div>
-        <FacetFilter
-          title="Organisation"
-          icon={Building2Icon}
-          options={orgOptions}
-          selected={orgs}
-          onChange={setOrgs}
-          open={openFacet === "org"}
-          onOpenChange={(o) => setOpenFacet(o ? "org" : null)}
-        />
-        <FacetFilter
-          title="Role"
-          icon={BriefcaseIcon}
-          options={roleOptions}
-          selected={roles}
-          onChange={setRoles}
-          open={openFacet === "role"}
-          onOpenChange={(o) => setOpenFacet(o ? "role" : null)}
-        />
+        <Button variant="outline" size="sm" className="ml-auto" onClick={exportCsv}>
+          <DownloadIcon />
+          Export {filtering ? "filtered" : "all"}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <FacetFilter title="Organisation" icon={Building2Icon} options={orgOptions} selected={orgs} onChange={setOrgs} />
+        <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
         <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {hasOrgTypes && (
           <FacetFilter title="Org type" icon={Building2Icon} options={orgTypeOptions} selected={orgTypes} onChange={setOrgTypes} />
@@ -491,10 +463,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
             <XIcon />
           </Button>
         )}
-        <Button variant="outline" size="sm" className="sm:ml-auto" onClick={exportCsv}>
-          <DownloadIcon />
-          Export {filtering ? "filtered" : "all"}
-        </Button>
+      </div>
       </div>
 
       {closeMatches && (
@@ -529,7 +498,17 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         </div>
       )}
 
-      <div ref={tableRef} className="max-h-[calc(100vh-24rem)] min-h-64 scroll-mt-4 overflow-auto rounded-xl border bg-card">
+      <p role="status" className="-mb-2 text-sm text-muted-foreground">
+        <span className="font-medium text-foreground tabular-nums">
+          {filtering ? `${filtered.length.toLocaleString()} of ${plural(people.length, "person", "people")}` : plural(people.length, "person", "people")}
+        </span>
+        {" · "}
+        {plural(orgCount, "organisation", "organisations")}
+        {" · "}
+        {plural(roleCount, "role", "roles")}
+      </p>
+
+      <div className="max-h-[calc(100vh-19rem)] min-h-64 overflow-auto rounded-xl border bg-card">
         <Table className="min-w-[1200px]">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
             {table.getHeaderGroups().map((hg) => (
@@ -646,23 +625,4 @@ function alphabetical(options: FacetOption[]) {
   const last = (o: FacetOption) =>
     o.key === NOT_SPECIFIED ? 4 : o.key === "Unclear" ? 3 : /^\p{L}/u.test(o.label) ? 0 : /^\d/.test(o.label) ? 1 : 2
   return [...options].sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
-}
-
-function Stat({ label, value, hint, onClick }: { label: string; value: number; hint: string; onClick: () => void }) {
-  return (
-    <Card size="sm" className="gap-0 py-0 transition-colors hover:bg-muted/50">
-      <CardContent className="p-0">
-        <button
-          type="button"
-          onClick={onClick}
-          title={hint}
-          aria-label={`${value.toLocaleString()} ${label}: ${hint}`}
-          className="w-full cursor-pointer rounded-xl px-(--card-spacing) py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <div className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</div>
-          <div className="text-xs text-muted-foreground">{label}</div>
-        </button>
-      </CardContent>
-    </Card>
-  )
 }
