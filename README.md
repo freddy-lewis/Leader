@@ -17,6 +17,7 @@ A small event manager. Create events and import guest exports (CSV) to browse th
   - Rows with status invited / declined are not counted as registrations.
   - Interests: the topics of the events each person registered for. Engines: what they said they work with on registration forms (e.g. Databricks, Snowflake).
   - Seniority: job titles grouped (Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel, Non-technical) by [Jev](https://typesafe.ai), TypeSafe's classification model. Optional; see below.
+  - Role: job titles deduplicated by Jev into types of work (Software engineering, Data engineering, AI/ML engineering, …), whatever the seniority, so "SDE1", "SWE" and "Staff Software Engineer" are one role. The raw title is shown as Job title. Role can also be set by hand for one person.
   - Search matches the start of each word you type, in any order ("Shubham Baldava" finds "Shubham Satish Baldava"; "Harsha" finds "Sri Harsha" but not "Barsha" or "Darshan"). Case, accents and punctuation are ignored, and every email and the LinkedIn handle are searched. Close spellings are shown only when nothing matches exactly.
   - Filter by organisation, role, seniority, event, topic and engine (searchable, multi-select, with counts), search, sort and export.
   - Seniority can be set by hand for one person from their panel (e.g. when their job title is misleading). It applies to that person only, survives rebuilds, and is never overwritten by Jev.
@@ -49,7 +50,8 @@ Seniority is set by [Jev](https://typesafe.ai). To turn it on, copy `.env.exampl
 - Job titles are also classified on their own (`kind: "role"`) as a fallback. The whole-person answer is used when Jev is confident and places them in a real group; otherwise the title-only answer is used. People with no job title need a very confident answer, and otherwise stay "Not specified".
 - A value set by hand for one person always wins.
 - Answers are cached in the `classifications` table, so each distinct value or set of answers is sent once. Answers below 0.6 confidence count as "Unclear".
-- Start a run with `POST /api/classifications/run { "kind": "person" }` (or `"role"`). Add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups. Once a kind has been run, new people are classified automatically after each import.
+- Roles (`kind: "roleGroup"`) are classified from the job title alone, ignoring seniority.
+- Start a run with `POST /api/classifications/run { "kind": "person" }` (or `"role"`, `"roleGroup"`). Add `"sample": 50` for a dry run, or `"rerun": true` after changing the groups. Once a kind has been run, new people are classified automatically after each import.
 
 ### Sandbox
 
