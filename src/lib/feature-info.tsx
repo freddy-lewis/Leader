@@ -11,10 +11,9 @@ export const ROLE_INFO: FeatureInfo = {
   body: (
     <>
       <p>
-        Job titles are grouped by <strong>Jev</strong>, TypeSafe’s AI classifier, into types of work, whatever the seniority.
-        “SDE1”, “SWE” and “Staff Software Engineer” are all <strong>Software engineering</strong>.
+        The type of work someone does, whatever their seniority. “SDE1”, “SWE” and “Staff Software Engineer” are all{" "}
+        <strong>Software engineering</strong>. Their exact title is under Job title.
       </p>
-      <p>Only the job title is sent to Jev, never names or emails. Each title is classified once and remembered.</p>
       <p>
         <strong>Unclear</strong> means the title was too vague to place. Change anyone’s role from their panel; your choice is never
         overwritten.
@@ -28,11 +27,13 @@ export const SENIORITY_INFO: FeatureInfo = {
   body: (
     <>
       <p>
-        Grouped by <strong>Jev</strong> from a person’s job title, years in data, organisation and role area together: Student,
-        Engineer, Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel or Non-technical.
+        How senior someone is, judged from their job title, years in data, organisation and role area together: Student, Engineer,
+        Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel or Non-technical.
       </p>
-      <p>When Jev isn’t confident about the whole picture it uses the job title alone, and below 60% confidence it shows Unclear.</p>
-      <p>Set anyone’s seniority by hand from their panel; your choice is never overwritten.</p>
+      <p>
+        <strong>Unclear</strong> means there wasn’t enough to go on. Set anyone’s seniority by hand from their panel; your choice is
+        never overwritten.
+      </p>
     </>
   ),
 }
