@@ -3,6 +3,7 @@ import {
   BarChart3Icon,
   CalendarDaysIcon,
   ContactIcon,
+  HeartHandshakeIcon,
   MailIcon,
   ScanLineIcon,
   SettingsIcon,
@@ -45,6 +46,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       label: "People",
       items: [
         { title: "Master list", icon: ContactIcon, route: "/people" },
+        { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
       ],
     },
