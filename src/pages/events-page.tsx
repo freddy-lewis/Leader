@@ -28,6 +28,8 @@ import { usePeople } from "@/lib/people"
 import { formatEventDate, parseDate, todayISO, type LeaderEvent, type NewEvent } from "@/lib/events"
 import { allTopics } from "@/lib/topics"
 import { eventHref, href } from "@/lib/router"
+import { InfoTip } from "@/components/info-tip"
+import type { FeatureInfo } from "@/lib/feature-info"
 import { cn } from "@/lib/utils"
 
 type Filter = "upcoming" | "past" | "all"
@@ -435,10 +437,13 @@ export function PageHeader({
   description,
   action,
   back,
+  info,
 }: {
   title: string
   description?: string
   action?: React.ReactNode
+  /** An "i" button beside the title explaining the page. */
+  info?: FeatureInfo
   /** A back button shown top left, above the title. */
   back?: BackTo
 }) {
@@ -447,7 +452,10 @@ export function PageHeader({
       {back && <BackButton {...back} />}
       <div className="flex w-full flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
+            {info && <InfoTip title={info.title}>{info.body}</InfoTip>}
+          </div>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         {action}
