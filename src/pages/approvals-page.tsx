@@ -154,14 +154,14 @@ export function ApprovalsPage({ events, eventId }: { events: LeaderEvent[]; even
   const plan = useMemo(() => {
     if (!data) return null
     const perOrg = new Map<string, number>()
-    for (const p of data.seated) if (p.organisation) perOrg.set(facetKey(p.organisation), (perOrg.get(facetKey(p.organisation)) ?? 0) + 1)
+    for (const p of data.seated) if (p.company) perOrg.set(facetKey(p.company), (perOrg.get(facetKey(p.company)) ?? 0) + 1)
     const chosen = new Set<string>()
     const capped = new Set<string>()
     for (const c of data.candidates) if (overrides.get(c.person.id) === true) chosen.add(c.person.id)
     for (const c of data.candidates) {
       if (chosen.size >= seats) break
       if (overrides.has(c.person.id)) continue
-      const org = c.person.organisation ? facetKey(c.person.organisation) : null
+      const org = c.person.company ? facetKey(c.person.company) : null
       if (org && orgCap && (perOrg.get(org) ?? 0) >= orgCap) {
         capped.add(c.person.id)
         continue

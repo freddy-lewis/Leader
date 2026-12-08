@@ -257,6 +257,26 @@ const migrations: string[] = [
     PRIMARY KEY (event_id, key)
   );
   `,
+
+  // v14: organisation names that are the same company. Names are grouped locally
+  // first (case, punctuation, "Pvt Ltd"…); likely pairs of groups are then asked
+  // to Jev once and cached here by their group keys. org_overrides holds choices
+  // made by hand: a name kept on its own ('' in joins) is never merged.
+  `
+  CREATE TABLE org_matches (
+    a          TEXT NOT NULL,      -- group key; a < b
+    b          TEXT NOT NULL,
+    same       REAL NOT NULL,      -- Jev's probability that they're the same organisation
+    model      TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    PRIMARY KEY (a, b)
+  );
+  CREATE TABLE org_overrides (
+    name       TEXT PRIMARY KEY,   -- organisation as typed, normalised (case, spacing, trailing punctuation)
+    joins      TEXT NOT NULL,      -- '' = keep this name on its own
+    updated_at TEXT NOT NULL
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

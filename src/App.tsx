@@ -20,6 +20,7 @@ import { WinBackPage } from "@/pages/win-back-page"
 import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
+import { OrganisationPage, OrganisationsPage } from "@/pages/organisations-page"
 import { EmailsPage } from "@/pages/emails-page"
 import { RsvpPage } from "@/pages/rsvp-page"
 
@@ -36,19 +37,21 @@ const TITLES: Record<Route, string> = {
   "/approvals": "Smart approvals",
   "/recycle-bin": "Recycle bin",
   "/analytics": "Analytics",
+  "/organisations": "Organisations",
+  "/organisation": "Organisation",
 }
 
 export default function App() {
   const { theme, toggle: toggleTheme } = useTheme()
-  const { route, eventId, token } = useRoute()
+  const { route, eventId, token, org } = useRoute()
   const { events, loading, error, reload, addEvent, updateEvent, deleteEvent } = useEvents()
   // Lives here so the open guest list survives switching pages.
   const [openListId, setOpenListId] = useState<string | null>(null)
 
   useEffect(() => {
-    const name = route === "/event" ? events.find((e) => e.id === eventId)?.name : undefined
+    const name = route === "/event" ? events.find((e) => e.id === eventId)?.name : route === "/organisation" ? org : undefined
     document.title = `${name ?? TITLES[route]} · Leader`
-  }, [route, eventId, events])
+  }, [route, eventId, events, org])
 
   // A guest's RSVP page stands alone, without Leader's sidebar.
   if (route === "/rsvp" && token) return <RsvpPage token={token} />
@@ -56,7 +59,7 @@ export default function App() {
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar route={route === "/event" || route === "/events/new" ? "/events" : route} eventCount={events.length} />
+        <AppSidebar route={route === "/event" || route === "/events/new" ? "/events" : route === "/organisation" ? "/organisations" : route} eventCount={events.length} />
         <SidebarInset className="min-w-0">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger className="-ml-1" />
@@ -113,6 +116,8 @@ export default function App() {
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}
             {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
+            {route === "/organisations" && <OrganisationsPage events={events} />}
+            {route === "/organisation" && org && <OrganisationPage key={org} events={events} name={org} />}
           </div>
         </SidebarInset>
       </SidebarProvider>

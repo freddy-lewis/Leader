@@ -34,7 +34,8 @@ export interface Person {
   email: string // most recently used
   emails: string[] // every email they've registered with
   linkedin: string // profile URL, or ""
-  organisation: string
+  organisation: string // as they typed it
+  company: string // organisation merged with its other spellings ("IBM India Pvt Ltd" → "IBM"); "" when none given
   role: string
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
@@ -49,6 +50,13 @@ export interface Person {
 }
 
 export type SpeakerStatus = "asked" | "yes" | "no" | "notFit"
+
+/** Answers to "organisation" that aren't one: shown apart on the Organisations page. */
+const NOT_ORGANISATIONS = new Set(
+  ["student", "students", "freelance", "freelancer", "self", "self employed", "self-employed", "independent", "independent consultant",
+    "unemployed", "na", "n/a", "none", "nil", "no", "-", "not applicable", "not employed", "looking for job", "job seeker", "fresher", "stealth", "stealth startup"],
+)
+export const isOrganisation = (company: string) => !!company && !NOT_ORGANISATIONS.has(facetKey(company))
 
 /** Distinct events a person registered for (a list without an event counts on its own). */
 export const eventCount = (p: Person) => new Set(p.registrations.map((r) => r.eventId ?? `list:${r.listId}`)).size
@@ -71,7 +79,7 @@ export interface FacetOption {
  * Distinct values of a field with counts. Labels use the most common spelling
  * of each group; "Not specified" is listed last.
  */
-export function buildFacet(people: Person[], field: "organisation" | "role"): FacetOption[] {
+export function buildFacet(people: Person[], field: "company" | "organisation" | "role"): FacetOption[] {
   const groups = new Map<string, { count: number; spellings: Map<string, number> }>()
   for (const p of people) {
     const key = facetKey(p[field])

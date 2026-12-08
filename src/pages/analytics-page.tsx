@@ -10,9 +10,9 @@ import { FacetFilter } from "@/components/facet-filter"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { parseDate, type LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, SENIORITY_ORDER, buildFacet, eventCount, facetKey, groupFacet, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, SENIORITY_ORDER, buildFacet, eventCount, facetKey, groupFacet, isOrganisation, type Person } from "@/lib/people"
 import { cn } from "@/lib/utils"
-import { href } from "@/lib/router"
+import { href, orgHref } from "@/lib/router"
 import { personTopics } from "@/lib/topics"
 import { PageHeader } from "@/pages/events-page"
 
@@ -45,12 +45,12 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
 
   const all = useMemo(() => people ?? [], [people])
   const { filtered, orgOptions, roleOptions, seniorityOptions } = useMemo(() => {
-    const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
+    const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.company))
     const inRoles = (p: Person) => !roles.size || roles.has(p.roleGroup ?? NOT_SPECIFIED)
     const inSeniority = (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED)
     return {
       filtered: all.filter((p) => inOrgs(p) && inRoles(p) && inSeniority(p)),
-      orgOptions: buildFacet(all.filter((p) => inRoles(p) && inSeniority(p)), "organisation"),
+      orgOptions: buildFacet(all.filter((p) => inRoles(p) && inSeniority(p)), "company"),
       roleOptions: groupFacet(all.filter((p) => inOrgs(p) && inSeniority(p)), "roleGroup"),
       seniorityOptions: groupFacet(all.filter((p) => inOrgs(p) && inRoles(p)), "seniority"),
     }
@@ -228,7 +228,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest)." data={stats.topOrgs} />
+        <TopList title="Top organisations" dimension="Organisation" description="People per organisation (10 largest). Click one to see it in depth." data={stats.topOrgs} />
         <TopList
           title="People by role"
           dimension="Role"
@@ -242,7 +242,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         <TopList
           title="Most loyal organisations"
           dimension="Organisation"
-          description="Organisations with the most people who came to 2+ events."
+          description="Organisations with the most people who came to 2+ events. Click one to see it in depth."
           data={stats.loyalOrgs}
         />
       </div>
@@ -278,11 +278,12 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
     people: counts.filter((c) => (n === 5 ? c >= 5 : c === n)).length,
   }))
 
-  const top = (list: Person[], field: "organisation") =>
-    buildFacet(list, field)
+  // Organisations merged with their other spellings; answers like "Student" aren't organisations.
+  const top = (list: Person[]) =>
+    buildFacet(list.filter((p) => isOrganisation(p.company)), "company")
       .filter((o) => o.key !== NOT_SPECIFIED)
       .slice(0, 10)
-      .map((o) => ({ label: o.label, people: o.count }))
+      .map((o) => ({ label: o.label, people: o.count, href: orgHref(o.label) }))
 
   const tally = (values: (p: Person) => string[]) => {
     const counts = new Map<string, number>()
@@ -333,12 +334,12 @@ function computeStats(people: Person[], events: LeaderEvent[]) {
       }))
       .filter((e) => e.firstTime + e.returning > 0),
     frequency: freq,
-    topOrgs: top(people, "organisation"),
+    topOrgs: top(people),
     roles: groupFacet(people, "roleGroup")
       .filter((o) => o.key !== NOT_SPECIFIED && o.key !== "Unclear")
       .sort((a, b) => b.count - a.count)
       .map((o) => ({ label: o.label, people: o.count })),
-    loyalOrgs: top(people.filter((p) => eventCount(p) >= 2), "organisation"),
+    loyalOrgs: top(people.filter((p) => eventCount(p) >= 2)),
   }
 }
 
@@ -426,7 +427,7 @@ function TopList({
   title: string
   dimension: string
   description: string
-  data: { label: string; people: number }[]
+  data: { label: string; people: number; href?: string }[]
   empty?: string
 }) {
   return (
@@ -439,7 +440,7 @@ function TopList({
           dimension={dimension}
           measure="People"
           defaultSort="desc"
-          rows={data.map((d) => ({ id: d.label, label: d.label, values: { people: d.people } }))}
+          rows={data.map((d) => ({ id: d.label, label: d.label, href: d.href, values: { people: d.people } }))}
         />
       )}
     </ChartCard>

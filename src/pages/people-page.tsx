@@ -236,7 +236,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     const exactCount = terms ? all.filter((p) => matches(searchIndex.get(p.id)!, terms)).length : all.length
     const mode = exactCount === 0 ? "close" : "exact"
     const matchesQuery = (p: Person) => matches(searchIndex.get(p.id)!, terms, mode)
-    const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.organisation))
+    const inOrgs = (p: Person) => !orgs.size || orgs.has(facetKey(p.company))
     const inRoles = (p: Person) => !roles.size || roles.has(p.roleGroup ?? NOT_SPECIFIED)
     const inEvents = (p: Person) => !eventIds.size || p.registrations.some((r) => r.eventId && eventIds.has(r.eventId))
     const topicsOf = (p: Person) => (topicsById.get(p.id) ?? []).map((t) => t.topic)
@@ -277,7 +277,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     return {
       closeMatches: mode === "close" && searched.length > 0,
       filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
-      orgOptions: alphabetical(buildFacet(searched.filter(except("org")), "organisation")),
+      orgOptions: alphabetical(buildFacet(searched.filter(except("org")), "company")),
       roleOptions: alphabetical(groupFacet(searched.filter(except("role")), "roleGroup")),
       eventOptions,
       topicOptions: countValues(searched.filter(except("topic")), topicsOf),
@@ -288,7 +288,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   }, [all, query, searchIndex, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, events, topicsById])
   const hasOrgTypes = useMemo(() => all.some((p) => p.orgType), [all])
 
-  const allOrgs = useMemo(() => buildFacet(all, "organisation"), [all])
+  const allOrgs = useMemo(() => buildFacet(all, "company"), [all])
   const allRoles = useMemo(() => groupFacet(all, "roleGroup"), [all])
 
   const table = useReactTable({
@@ -384,7 +384,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const filtering = query.trim() !== "" || facetsOn
   // One-line summary of who's in the table: people, and the organisations and roles among them.
   const distinct = (values: (string | null)[]) => new Set(values.filter((v) => v && v !== "Unclear").map((v) => facetKey(v!))).size
-  const orgCount = distinct(filtered.map((p) => p.organisation))
+  const orgCount = distinct(filtered.map((p) => p.company))
   const roleCount = distinct(filtered.map((p) => p.roleGroup))
   const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`
   const { pageIndex, pageSize } = table.getState().pagination

@@ -17,6 +17,8 @@ export interface DotRow {
   sublabel?: string
   /** Full name for the tooltip when the label is shortened. */
   title?: string
+  /** Makes the row header a link, e.g. to the organisation's page. */
+  href?: string
   values: Record<string, number>
 }
 
@@ -143,7 +145,13 @@ export function DotPlot({
                 onBlur={() => setHover(null)}
               >
                 <div className="truncate border-r border-foreground/25 px-2 py-1 leading-5" title={r.title ?? r.label}>
-                  {r.label}
+                  {r.href ? (
+                    <a href={r.href} className="hover:text-primary hover:underline">
+                      {r.label}
+                    </a>
+                  ) : (
+                    r.label
+                  )}
                 </div>
                 {hasSub && (
                   <div className="truncate border-r border-foreground/25 px-2 py-1 leading-5 text-muted-foreground">{r.sublabel}</div>

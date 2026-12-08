@@ -144,3 +144,52 @@ export const SPEAKER_RECENT_INFO: FeatureInfo = {
     </>
   ),
 }
+
+export const ORGS_INFO: FeatureInfo = {
+  title: "Organisations",
+  body: (
+    <>
+      <p>
+        Everyone on your master list grouped by where they work or study. Click one to see its turnout at each event, its people, its
+        regulars and any talks it gave.
+      </p>
+      <p>
+        <strong>Different spellings are merged</strong> automatically: “IBM India Pvt Ltd” and “IBM ISDL” count as IBM, “TCS” as Tata
+        Consultancy Services. Only organisation names are checked, never anything about your guests. If two got merged by mistake, split
+        them on the organisation’s page.
+      </p>
+      <p>
+        <strong>Came</strong> counts people who got a place at a past event (waitlisted doesn’t count). <strong>Regulars</strong> came to
+        3 or more. Answers like “Student” or “Freelance” aren’t organisations and are left out.
+      </p>
+    </>
+  ),
+}
+
+export const ORG_TREND_INFO: FeatureInfo = {
+  title: "Trend",
+  body: (
+    <>
+      <p>How many of an organisation’s people registered for your last 3 past events, compared with the 3 before:</p>
+      <ul className="list-disc pl-4">
+        <li><strong>New:</strong> first showed up in the last 3 events (or only for an upcoming one)</li>
+        <li><strong>Growing</strong> or <strong>Shrinking:</strong> more or fewer people than before</li>
+        <li><strong>Steady:</strong> the same number</li>
+        <li><strong>Gone quiet:</strong> came before, but no one in the last 3 events</li>
+      </ul>
+    </>
+  ),
+}
+
+export const ORG_SPELLINGS_INFO: FeatureInfo = {
+  title: "Written as",
+  body: (
+    <>
+      <p>How people typed this organisation, merged into one. The most common spelling is used as its name.</p>
+      <p>
+        If one of them is really a different organisation, hover it and choose <strong>Not the same</strong>. It becomes its own
+        organisation, and that choice is kept through re-imports.
+      </p>
+    </>
+  ),
+}

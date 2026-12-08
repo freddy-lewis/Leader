@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/approvals"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/approvals" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/approvals"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/approvals", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
@@ -11,6 +11,8 @@ const EVENT_PATH = /^\/events\/([\w-]+)$/
 const EMAILS_PATH = /^\/emails\/([\w-]+)$/
 /** Smart approvals for one event: #/approvals/<event id>. */
 const APPROVALS_PATH = /^\/approvals\/([\w-]+)$/
+/** One organisation's page: #/organisations/<company name, URL-encoded>. */
+const ORG_PATH = /^\/organisations\/(.+)$/
 /** A guest's RSVP page, linked from their email: #/rsvp/<message id>. */
 const RSVP_PATH = /^\/rsvp\/([\w-]+)$/
 
@@ -18,6 +20,8 @@ interface RouteState {
   route: Route
   eventId: string | null
   token: string | null
+  /** Company name, for "/organisation". */
+  org?: string
 }
 
 function read(): RouteState {
@@ -29,6 +33,14 @@ function read(): RouteState {
   if (m) return { route: "/emails", eventId: m[1], token: null }
   m = APPROVALS_PATH.exec(path)
   if (m) return { route: "/approvals", eventId: m[1], token: null }
+  m = ORG_PATH.exec(path)
+  if (m) {
+    try {
+      return { route: "/organisation", eventId: null, token: null, org: decodeURIComponent(m[1]) }
+    } catch {
+      return { route: "/organisations", eventId: null, token: null }
+    }
+  }
   m = RSVP_PATH.exec(path)
   if (m) return { route: "/rsvp", eventId: null, token: m[1] }
   return { route: DEFAULT_ROUTE, eventId: null, token: null }
@@ -59,6 +71,9 @@ export const emailsHref = (id: string) => `#/emails/${id}`
 
 /** Smart approvals for one event. */
 export const approvalsHref = (id: string) => `#/approvals/${id}`
+
+/** One organisation's page. */
+export const orgHref = (company: string) => `#/organisations/${encodeURIComponent(company)}`
 
 /** The RSVP page a guest's email links to. */
 export const rsvpHref = (messageId: string) => `#/rsvp/${messageId}`
