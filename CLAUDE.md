@@ -36,6 +36,7 @@ Kinds in `server/classify.ts`. Each distinct normalised value is sent once and c
 - **Navigation:** the sidebar has no Create event item (it's a button on All events). Sub-pages have a back button at the top left, above the title (`PageHeader`'s `back` prop, or `BackButton`, in `src/pages/events-page.tsx`).
 - **Guest list upload** is a small "Upload CSV" button in the page header, not a large drop zone.
 - **Win-back** (`src/pages/win-back-page.tsx`): computed in the browser from `/api/people` and events. Only past dated events count. A regular came to at least N of them (waitlisted doesn't count); lapsed means no registration of any kind for the last M past events and none for an upcoming event.
+- **Smart approvals** (`src/pages/approvals-page.tsx`, `#/approvals/<event id>`): browser-only, nothing is written to the database. Approved / checked-in statuses hold a seat, and everyone else registered is a candidate. Points: returning +2 per past event (max +6), topic overlap +1 each (max +3), favoured seniority +3, favoured role +3. The organisation limit counts people already approved. Manual ticks are kept in `localStorage` (`leader-approvals-<event id>`). Approving still happens in Luma.
 - **People page layout:** no stat cards. Search and Export on one row, filters on the next, then a one-line summary above the table ("139 of 2,365 people · 138 organisations · 1 role"). The Organisation and Role filter lists are A–Z.
 
 ## Open threads
