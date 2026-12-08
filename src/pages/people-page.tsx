@@ -201,8 +201,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   // Which filter list is open, so the stat cards above can open one.
   const [openFacet, setOpenFacet] = useState<"org" | "role" | null>(null)
   const tableRef = useRef<HTMLDivElement>(null)
-  const showTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
+  // Jump to the table, sorted A–Z by name.
+  const showTable = () => {
+    setSorting([{ id: "name", desc: false }])
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -278,8 +282,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     return {
       closeMatches: mode === "close" && searched.length > 0,
       filtered: searched.filter((p) => Object.values(filters).every((f) => f(p))),
-      orgOptions: buildFacet(searched.filter(except("org")), "organisation"),
-      roleOptions: groupFacet(searched.filter(except("role")), "roleGroup"),
+      orgOptions: alphabetical(buildFacet(searched.filter(except("org")), "organisation")),
+      roleOptions: alphabetical(groupFacet(searched.filter(except("role")), "roleGroup")),
       eventOptions,
       topicOptions: countValues(searched.filter(except("topic")), topicsOf),
       engineOptions: countValues(searched.filter(except("engine")), (p) => p.engines),
@@ -482,11 +486,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         <FacetFilter title="Topic" icon={TagsIcon} options={topicOptions} selected={topicKeys} onChange={setTopicKeys} />
         <FacetFilter title="Engine" icon={DatabaseIcon} options={engineOptions} selected={engines} onChange={setEngines} />
         {filtering && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clearFilters}
-          >
+          <Button variant="destructive" size="sm" onClick={clearFilters}>
             Reset
             <XIcon />
           </Button>
@@ -636,6 +636,16 @@ function Chip({ kind, label, onRemove }: { kind: string; label: string; onRemove
       </button>
     </Badge>
   )
+}
+
+/**
+ * A–Z by label. Names starting with a digit come after the letters, then other
+ * symbols (often junk like "----"), then "Unclear" and "Not specified".
+ */
+function alphabetical(options: FacetOption[]) {
+  const last = (o: FacetOption) =>
+    o.key === NOT_SPECIFIED ? 4 : o.key === "Unclear" ? 3 : /^\p{L}/u.test(o.label) ? 0 : /^\d/.test(o.label) ? 1 : 2
+  return [...options].sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
 }
 
 function Stat({ label, value, hint, onClick }: { label: string; value: number; hint: string; onClick: () => void }) {

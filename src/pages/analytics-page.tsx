@@ -91,7 +91,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         <FacetFilter title="Role" icon={BriefcaseIcon} options={roleOptions} selected={roles} onChange={setRoles} />
         <FacetFilter title="Seniority" plural="seniority levels" icon={GaugeIcon} options={seniorityOptions} selected={seniorities} onChange={setSeniorities} />
         {filtering && (
-          <Button variant="ghost" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()); setSeniorities(new Set()) }}>
+          <Button variant="destructive" size="sm" onClick={() => { setOrgs(new Set()); setRoles(new Set()); setSeniorities(new Set()) }}>
             Reset
             <XIcon />
           </Button>
