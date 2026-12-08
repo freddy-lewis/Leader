@@ -5,6 +5,7 @@ import {
   ContactIcon,
   HeartHandshakeIcon,
   MailIcon,
+  MicIcon,
   ScanLineIcon,
   SettingsIcon,
   Trash2Icon,
@@ -47,6 +48,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Master list", icon: ContactIcon, route: "/people" },
         { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
+        { title: "Scout speaker", icon: MicIcon, route: "/speakers" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
       ],
     },

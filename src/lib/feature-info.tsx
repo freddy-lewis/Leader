@@ -91,3 +91,56 @@ export const SCORING_INFO: FeatureInfo = {
     </>
   ),
 }
+
+export const SPEAKERS_INFO: FeatureInfo = {
+  title: "Scout speaker",
+  body: (
+    <>
+      <p>
+        Likely speakers from your own audience: everyone who has come to a past event, best matches first. People you’ve asked or who
+        have spoken stay listed too.
+      </p>
+      <p>
+        <strong>Spoke at</strong> comes from the speakers on each event’s page, matched to people by name. If two people share a name,
+        the speaker’s organisation decides.
+      </p>
+      <p>
+        <strong>Status</strong> and the <strong>note</strong> are yours to keep track of who you’ve asked and what they said. They’re
+        saved and kept through re-imports.
+      </p>
+    </>
+  ),
+}
+
+export const SPEAKER_SCORE_INFO: FeatureInfo = {
+  title: "How the score works",
+  body: (
+    <>
+      <p>Each point appears under Why:</p>
+      <ul className="list-disc pl-4">
+        <li><strong>Seniority:</strong> +3 Executive/Founder or Senior/Lead engineer, +2 Manager or Product/DevRel, +1 Engineer</li>
+        <li><strong>Returning:</strong> +1 per past event they came to, up to +4 (waitlisted doesn’t count)</li>
+        <li><strong>Topics:</strong> +2 per topic here that they’ve shown interest in, up to +6</li>
+      </ul>
+      <p>The topics start as your next event’s. Change them to scout for a different talk. Ties go to whoever came to more events.</p>
+    </>
+  ),
+}
+
+export const SPEAKER_RECENT_INFO: FeatureInfo = {
+  title: "Who spoke on these topics",
+  body: (
+    <>
+      <p>
+        <strong>At your events:</strong> speakers from your events’ pages whose talk title mentions one of the topics, within the time
+        window. A talk without a title counts if its event was tagged with the topic. <strong>Only them in the list</strong> narrows the list below to those who are on
+        your master list.
+      </p>
+      <p>
+        <strong>On the web:</strong> searches that open in your own browser. LinkedIn’s own search can only limit dates to the last month;
+        the Google searches cover the whole window. Only the topics and dates go into them, never anything about your guests, and Leader
+        doesn’t read the results.
+      </p>
+    </>
+  ),
+}

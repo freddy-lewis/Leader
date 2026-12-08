@@ -15,7 +15,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
@@ -53,13 +53,15 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     if (!removed) throw new HttpError(404, "Person not found.")
     return removed
   }],
-  // Per-person seniority or role set by hand: { seniority | roleGroup: "<group>" }, or null for automatic.
+  // Per-person values set by hand: seniority or role ({ seniority | roleGroup: "<group>" }, or null for
+  // automatic), or speaker scouting ({ speakerStatus: "asked" | "yes" | "no" | "notFit" | null } or { speakerNote }).
   ["PATCH", /^\/api\/people\/([\w-]+)$/, ([id], body) => {
-    const field = Object.keys(body).find(isPersonGroupField)
-    if (!field) throw new HttpError(400, "Nothing to update.")
+    const group = Object.keys(body).find(isPersonGroupField)
+    const speaker = Object.keys(body).find(isSpeakerField)
+    if (!group && !speaker) throw new HttpError(400, "Nothing to update.")
     let person
     try {
-      person = setPersonGroup(id, field, body[field])
+      person = group ? setPersonGroup(id, group, body[group]) : setSpeaker(id, speaker!, body[speaker!])
     } catch (err) {
       throw new HttpError(400, (err as Error).message)
     }

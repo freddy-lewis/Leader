@@ -599,12 +599,34 @@ export const isPersonGroupField = (f: string): f is PersonGroupField => f in PER
 
 /** Set (or clear, with null) a person's seniority or role by hand. Applies to this person only. */
 export function setPersonGroup(id: string, field: PersonGroupField, value: unknown) {
-  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
-  if (!person) return null
   const labels = KINDS[PERSON_GROUPS[field]].labels
   if (value !== null && !(typeof value === "string" && value in labels)) {
     throw new Error(`${field} must be null or one of: ${Object.keys(labels).join(", ")}`)
   }
+  return setOverride(id, field, value)
+}
+
+/** Speaker scouting: where things stand with asking someone to speak. */
+export const SPEAKER_STATUSES = ["asked", "yes", "no", "notFit"] as const
+const SPEAKER_FIELDS = ["speakerStatus", "speakerNote"] as const
+export type SpeakerField = (typeof SPEAKER_FIELDS)[number]
+export const isSpeakerField = (f: string): f is SpeakerField => (SPEAKER_FIELDS as readonly string[]).includes(f)
+const MAX_NOTE = 500
+
+/** Set (or clear, with null or "") a person's speaker status or note. */
+export function setSpeaker(id: string, field: SpeakerField, value: unknown) {
+  if (field === "speakerStatus" && value !== null && !(SPEAKER_STATUSES as readonly unknown[]).includes(value)) {
+    throw new Error(`speakerStatus must be null or one of: ${SPEAKER_STATUSES.join(", ")}`)
+  }
+  if (field === "speakerNote" && value !== null && typeof value !== "string") throw new Error("speakerNote must be text.")
+  const v = typeof value === "string" ? value.trim().slice(0, MAX_NOTE) : null
+  return setOverride(id, field, v || null)
+}
+
+/** Store a value set by hand under every identity key of one person (null clears it). */
+function setOverride(id: string, field: string, value: unknown) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
+  if (!person) return null
   const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
   const keys = [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
   tx(() => {
@@ -613,7 +635,7 @@ export function setPersonGroup(id: string, field: PersonGroupField, value: unkno
     const now = new Date().toISOString()
     for (const k of keys) {
       del.run(k, field)
-      if (value !== null) ins.run(k, field, value, now)
+      if (value !== null) ins.run(k, field, value as string, now)
     }
   })
   return listPeople().find((p) => p.id === id) ?? null
@@ -751,6 +773,9 @@ export function listPeople() {
     roleGroup: overrideOf(p, "roleGroup") ?? groupOf("roleGroup", p.role),
     roleGroupManual: overrideOf(p, "roleGroup") !== null,
     orgType: groupOf("org", p.organisation),
+    // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
+    speakerStatus: overrideOf(p, "speakerStatus"),
+    speakerNote: overrideOf(p, "speakerNote") ?? "",
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],
   }))
