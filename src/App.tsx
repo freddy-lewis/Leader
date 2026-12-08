@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react"
 import { ToastContainer, toast } from "react-toastify"
+import { MoonIcon, SunIcon } from "lucide-react"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { Separator } from "@/components/ui/separator"
+import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { TooltipProvider } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useEvents } from "@/lib/events"
 import { navigate, useRoute, type Route } from "@/lib/router"
+import { useTheme } from "@/lib/theme"
 import { CreateEventPage } from "@/pages/create-event-page"
 import { EventsPage } from "@/pages/events-page"
 import { EventDetailPage } from "@/pages/event-detail-page"
@@ -29,19 +32,8 @@ const TITLES: Record<Route, string> = {
   "/analytics": "Analytics",
 }
 
-/** Follow the OS light/dark setting (shadcn themes key off the `.dark` class). */
-function useSystemTheme() {
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)")
-    const apply = () => document.documentElement.classList.toggle("dark", mq.matches)
-    apply()
-    mq.addEventListener("change", apply)
-    return () => mq.removeEventListener("change", apply)
-  }, [])
-}
-
 export default function App() {
-  useSystemTheme()
+  const { theme, toggle: toggleTheme } = useTheme()
   const { route, eventId, token } = useRoute()
   const { events, loading, error, reload, addEvent, updateEvent, deleteEvent } = useEvents()
   // Lives here so the open guest list survives switching pages.
@@ -64,11 +56,26 @@ export default function App() {
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
             <span className="text-sm font-medium">{TITLES[route]}</span>
-            {import.meta.env.VITE_SANDBOX && (
-              <span className="ml-auto rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                Sandbox copy: changes here don’t affect your real data
-              </span>
-            )}
+            <div className="ml-auto flex items-center gap-2">
+              {import.meta.env.VITE_SANDBOX && (
+                <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Sandbox copy: changes here don’t affect your real data
+                </span>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={toggleTheme}
+                    aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                  >
+                    {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{theme === "dark" ? "Light mode" : "Dark mode"}</TooltipContent>
+              </Tooltip>
+            </div>
           </header>
 
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6">

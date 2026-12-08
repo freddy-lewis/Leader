@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Leader · CSV Viewer</title>
+    <script>
+      // Apply the saved light/dark choice (or the OS setting) before the app loads, so it doesn't flash.
+      try {
+        var t = localStorage.getItem("leader-theme")
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark")
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
