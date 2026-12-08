@@ -1,6 +1,7 @@
 import type { ComponentType } from "react"
 import {
   BarChart3Icon,
+  Building2Icon,
   CalendarDaysIcon,
   ContactIcon,
   HeartHandshakeIcon,
@@ -62,7 +63,10 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     },
     {
       label: "Insights",
-      items: [{ title: "Analytics", icon: BarChart3Icon, route: "/analytics" }],
+      items: [
+        { title: "Analytics", icon: BarChart3Icon, route: "/analytics" },
+        { title: "Organisations", icon: Building2Icon, route: "/organisations" },
+      ],
     },
   ]
 

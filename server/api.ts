@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { db, tx } from "./db.ts"
 import { applyReview, invitedIds, previewImport, rebuildPeople, setInvites } from "./people.ts"
 import { classifyNewValues } from "./classify.ts"
+import { dedupeNewOrganisations } from "./organisations.ts"
 
 export class HttpError extends Error {
   status: number
@@ -299,6 +300,7 @@ export function createGuestList(body: Record<string, unknown>) {
   })
   rebuildPeople()
   classifyNewValues() // new job titles / organisations, in the background
+  dedupeNewOrganisations() // new spellings of organisations, likewise
   return toSummary(getSummary(id))
 }
 

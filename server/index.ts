@@ -18,6 +18,7 @@ import {
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
+import { dedupeStatus, setOrgOverride, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
@@ -82,6 +83,11 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
   ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],
   ["GET", /^\/api\/classifications\/run$/, () => runStatus() ?? { running: false }],
+  // Organisation spellings merged into companies: ask Jev about likely pairs ({ "sample": n } for a dry run).
+  ["POST", /^\/api\/organisations\/dedupe$/, (_, body) => startDedupe(body)],
+  ["GET", /^\/api\/organisations\/dedupe$/, () => dedupeStatus() ?? { running: false }],
+  // By hand: { name, joins: "" } keeps a name on its own, { name, joins: "<other name>" } merges it, joins: null undoes.
+  ["PUT", /^\/api\/organisations\/override$/, (_, body) => setOrgOverride(body)],
 ]
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
 import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
+import { companyNames } from "./organisations.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -756,6 +757,8 @@ export function listPeople() {
     return fromTitle
   }
 
+  const companies = companyNames()
+
   return people.map((p) => ({
     id: p.id,
     name: p.name,
@@ -773,6 +776,8 @@ export function listPeople() {
     roleGroup: overrideOf(p, "roleGroup") ?? groupOf("roleGroup", p.role),
     roleGroupManual: overrideOf(p, "roleGroup") !== null,
     orgType: groupOf("org", p.organisation),
+    // Organisation merged with its other spellings (see organisations.ts); "" when none given.
+    company: p.organisation ? (companies.get(normalise(p.organisation)) ?? p.organisation.trim()) : "",
     // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
     speakerStatus: overrideOf(p, "speakerStatus"),
     speakerNote: overrideOf(p, "speakerNote") ?? "",

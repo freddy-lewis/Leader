@@ -123,7 +123,7 @@ export function personState(p: ProfileRow): { input: string; state: Record<strin
 }
 
 let client: TypeSafeClient | null = null
-function getClient() {
+export function getClient() {
   if (!process.env.TYPESAFE_API_KEY) {
     throw new HttpError(503, "Classification is off: set TYPESAFE_API_KEY in .env and restart.")
   }
