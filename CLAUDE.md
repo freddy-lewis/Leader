@@ -35,6 +35,7 @@ Kinds in `server/classify.ts`. Each distinct normalised value is sent once and c
 - **Schema changes** go in `server/db.ts` as a new migration at the end of the list (tracked with `PRAGMA user_version`). Never edit an existing migration.
 - **Navigation:** the sidebar has no Create event item (it's a button on All events). Sub-pages have a back button at the top left, above the title (`PageHeader`'s `back` prop, or `BackButton`, in `src/pages/events-page.tsx`).
 - **Guest list upload** is a small "Upload CSV" button in the page header, not a large drop zone.
+- **Win-back** (`src/pages/win-back-page.tsx`): computed in the browser from `/api/people` and events. Only past dated events count. A regular came to at least N of them (waitlisted doesn't count); lapsed means no registration of any kind for the last M past events and none for an upcoming event.
 - **People page layout:** no stat cards. Search and Export on one row, filters on the next, then a one-line summary above the table ("139 of 2,365 people · 138 organisations · 1 role"). The Organisation and Role filter lists are A–Z.
 
 ## Open threads
