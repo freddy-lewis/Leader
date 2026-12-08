@@ -1,0 +1,42 @@
+# Leader
+
+A local event and guest manager for community events: Vite + React web app, small Node API on SQLite (`node:sqlite`). It runs only on the organiser's own computer and nothing is hosted. The only outside service is Jev (TypeSafe), for classifying job titles. For features, stack, scripts and the API, see [README.md](README.md).
+
+## Rules
+
+- **Never commit** `.env`, any `.csv`, or anything in `data/`. They hold the API key and guests' personal details. `.gitignore` covers them; keep it that way.
+- **Never send guest details** (names, emails, LinkedIn) to any outside service. Jev only receives job title, years in data, organisation and role area.
+- **The organiser is excluded from the people data.** They're removed through the recycle bin (`excluded_people`) and must stay out of the master list, counts and analytics.
+- **Ask before committing or pushing.** Work on a `feat/…` branch from an up-to-date `main`, one PR per feature. Before pushing more commits to a PR branch, check the PR is still open; merged PRs need a new branch and PR. Commit messages are short and plain ("Put back buttons top left on every sub-page").
+
+## Running it
+
+- `npm run dev` starts the API on port 3001 and the web app on http://localhost:5173. Run only one copy at a time; a second one fails with "address already in use".
+- The API reads `PORT`, and the Claude desktop browser pane sets `PORT=5173`. That's why `.claude/launch.json` starts it with `PORT=3001 npm run dev`.
+- `npm run sandbox` serves http://localhost:5174 on `data/sandbox.db` for risky changes. The sandbox API doesn't reload server code, so restart it after editing `server/`.
+- The API prints the people count on start ("People master list: 2365 people…"), which makes a quick sanity check easy.
+- Don't keep the project in an iCloud-synced folder (Documents, Desktop): syncing a live SQLite database creates conflict copies like `data 2/`.
+
+## Jev classification
+
+Kinds in `server/classify.ts`. Each distinct normalised value is sent once and cached in `classifications`. Answers below 0.6 confidence count as "Unclear", and labels set by hand are never replaced.
+
+- `person` and `role`: seniority (whole-person answer first, title-only answer as fallback).
+- `roleGroup`: job titles deduplicated into a type of work (Software engineering, Data engineering, …), ignoring seniority. Shown as **Role** in the UI. The raw title is shown as **Job title**.
+- `org`: organisation type.
+- Run one with `POST /api/classifications/run {"kind": "…"}` (`"sample": 40` for a dry run, `"rerun": true` after changing the groups). Once a kind has been run, new values are classified automatically after each import.
+- Seniority and role can be set by hand per person (`PATCH /api/people/:id` with `seniority` or `roleGroup`). Keep display orders in `src/lib/people.ts` in step with the labels.
+
+## Decisions already made
+
+- **Email guests is a demo.** Emails are saved to an outbox in the database and never delivered. RSVPs happen on Leader's own page (`#/rsvp/<message id>`). Brevo was considered and dropped. Don't add real sending or other external services unless asked.
+- **Not a Luma copy.** Luma handles public event pages and registration. Leader is the organiser's own view of guests across events: who keeps coming, who to invite, seniority, roles, interests.
+- **People are matched** by any email they've used or their LinkedIn profile. Hand-made choices (same person, seniority and role overrides, invites, RSVPs) are keyed by `e:<email>` / `l:<linkedin>` so they survive rebuilds of the master list.
+- **Schema changes** go in `server/db.ts` as a new migration at the end of the list (tracked with `PRAGMA user_version`). Never edit an existing migration.
+- **Navigation:** the sidebar has no Create event item (it's a button on All events). Sub-pages have a back button at the top left, above the title (`PageHeader`'s `back` prop, or `BackButton`, in `src/pages/events-page.tsx`).
+- **Guest list upload** is a small "Upload CSV" button in the page header, not a large drop zone.
+- **People page lists** (Organisation and Role filters) are A–Z. The stat cards at the top open those lists or jump to the table.
+
+## Open threads
+
+- Check-in and Settings in the sidebar are placeholders marked "Soon".
