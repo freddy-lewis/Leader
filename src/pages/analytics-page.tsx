@@ -178,7 +178,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="People by seniority"
-          description="Grouped by Jev from job title, years in data, organisation and role area. People with none of these aren’t counted."
+          description="Grouped from job title, years in data, organisation and role area. People with none of these aren’t counted."
           table={{ columns: ["Seniority", "People"], rows: stats.seniority.map((d) => [d.label, d.people]) }}
         >
           {stats.seniority.length ? (
@@ -237,7 +237,7 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
         <TopList
           title="People by role"
           dimension="Role"
-          description="Job titles deduplicated by Jev into types of work, whatever the seniority."
+          description="Job titles grouped into types of work, whatever the seniority."
           data={stats.roles}
           empty="No job titles have been grouped into roles yet."
         />

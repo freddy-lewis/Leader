@@ -84,12 +84,12 @@ function PersonDetail({
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {!onSetRoleGroup && p.roleGroup && p.roleGroup !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Job title grouped by Jev">
+                <Badge variant="secondary" className="font-normal" title="Grouped from their job title">
                   {p.roleGroup}
                 </Badge>
               )}
               {!onSetSeniority && p.seniority && p.seniority !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Grouped by Jev from their registration answers">
+                <Badge variant="secondary" className="font-normal" title="Grouped from their registration answers">
                   {p.seniority}
                 </Badge>
               )}
