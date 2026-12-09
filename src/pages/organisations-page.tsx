@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { Building2Icon, DownloadIcon, SearchIcon, TrendingUpIcon, XIcon } from "lucide-react"
+import { Building2Icon, CombineIcon, DownloadIcon, SearchIcon, TrendingUpIcon, XIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DotPlot, type DotSeries } from "@/components/dot-plot"
@@ -415,6 +417,7 @@ export function OrganisationPage({ events, name }: { events: LeaderEvent[]; name
       }}
       onSpellingsChanged={reload}
       tagSuggestions={allTags(people ?? [])}
+      others={data.companies.filter((o) => o.name !== company.name).map((o) => ({ name: o.name, people: o.people.length }))}
     />
   )
 }
@@ -428,6 +431,7 @@ function CompanyDetail({
   onPersonUpdated,
   onSpellingsChanged,
   tagSuggestions,
+  others,
 }: {
   company: Company
   past: LeaderEvent[]
@@ -437,6 +441,8 @@ function CompanyDetail({
   onPersonUpdated: (p: Person) => void
   onSpellingsChanged: () => Promise<void>
   tagSuggestions: string[]
+  /** Every other organisation, for merging one into this. */
+  others: { name: string; people: number }[]
 }) {
   const pastIds = new Set(past.map((e) => e.id))
   const today = todayISO()
@@ -537,10 +543,14 @@ function CompanyDetail({
         back={{ label: "Organisations", href: href("/organisations") }}
         description={[c.type, plural(c.people.length, "person", "people"), `came to ${c.events} of ${past.length} past events`].filter(Boolean).join(" · ")}
         action={
-          <Button variant="outline" size="sm" onClick={exportCsv}>
-            <DownloadIcon />
-            Export people
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <OrgTypeSelect company={c} onChanged={onSpellingsChanged} />
+            <MergeInto company={c.name} others={others} onChanged={onSpellingsChanged} />
+            <Button variant="outline" size="sm" onClick={exportCsv}>
+              <DownloadIcon />
+              Export people
+            </Button>
+          </div>
         }
       />
       <PersonSheet
@@ -717,5 +727,100 @@ function MixList({ title, items }: { title: string; items: [string, number][] })
         <span className="text-muted-foreground">Not known</span>
       )}
     </div>
+  )
+}
+
+const AUTOMATIC = "__automatic"
+
+/** The organisation's type, set by hand for every spelling of it (or back to automatic). */
+function OrgTypeSelect({ company: c, onChanged }: { company: Company; onChanged: () => Promise<void> }) {
+  const manual = c.people.some((p) => p.orgTypeManual)
+  async function set(value: string) {
+    const label = value === AUTOMATIC ? null : value
+    try {
+      await api("PUT", "/organisations/type", { company: c.name, label })
+      await onChanged()
+      toast.success(label ? `${c.name} is now “${label}”` : `${c.name}’s type is automatic again; Leader will ask Jev for it`)
+    } catch (err) {
+      toast.error(`Couldn’t change the type: ${(err as Error).message}`)
+    }
+  }
+  return (
+    <Select value={c.type ?? ""} onValueChange={set}>
+      <SelectTrigger size="sm" className="w-auto min-w-48" aria-label="Organisation type">
+        <span className="text-muted-foreground">Type:</span>
+        <SelectValue placeholder="Not set" />
+        {manual && <span className="text-xs text-muted-foreground">(by hand)</span>}
+      </SelectTrigger>
+      <SelectContent align="end">
+        {ORG_TYPE_ORDER.filter((t) => t !== "Unclear").map((t) => (
+          <SelectItem key={t} value={t}>
+            {t}
+          </SelectItem>
+        ))}
+        <SelectItem value="Unclear">Not an organisation / unclear</SelectItem>
+        {manual && <SelectItem value={AUTOMATIC}>Automatic (ask Jev again)</SelectItem>}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Merge another organisation (every way it's written) into this one. */
+function MergeInto({ company, others, onChanged }: { company: string; others: { name: string; people: number }[]; onChanged: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const sorted = useMemo(() => [...others].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name)), [others])
+
+  async function merge(from: string) {
+    setOpen(false)
+    try {
+      const res = await api<{ merged: number; company: string; undo: { name: string; joins: string | null }[] }>("POST", "/organisations/merge", { from, into: company })
+      await onChanged()
+      // The merged organisation is named after its most common spelling, which may be the other one.
+      if (res.company !== company) window.location.hash = orgHref(res.company)
+      toast.success(
+        <span>
+          Merged “{from}” and “{company}”{res.company !== company ? `, shown as “${res.company}” (the most common spelling)` : ""}.{" "}
+          <button
+            type="button"
+            className="font-medium underline"
+            onClick={async () => {
+              for (const u of res.undo) await api("PUT", "/organisations/override", u)
+              await onChanged()
+              if (res.company !== company) window.location.hash = orgHref(company)
+            }}
+          >
+            Undo
+          </button>
+        </span>,
+        { autoClose: 10000 },
+      )
+    } catch (err) {
+      toast.error(`Couldn’t merge: ${(err as Error).message}`)
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm">
+          <CombineIcon />
+          Merge…
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0">
+        <Command>
+          <CommandInput placeholder={`Same organisation as ${company}…`} />
+          <CommandList>
+            <CommandEmpty>No organisation found.</CommandEmpty>
+            {sorted.map((o) => (
+              <CommandItem key={o.name} value={o.name} onSelect={() => void merge(o.name)}>
+                <span className="min-w-0 flex-1 truncate">{o.name}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{o.people}</span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   )
 }

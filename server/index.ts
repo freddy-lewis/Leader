@@ -19,7 +19,7 @@ import {
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
-import { dedupeStatus, setOrgOverride, startDedupe } from "./organisations.ts"
+import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
@@ -104,6 +104,10 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/organisations\/dedupe$/, () => dedupeStatus() ?? { running: false }],
   // By hand: { name, joins: "" } keeps a name on its own, { name, joins: "<other name>" } merges it, joins: null undoes.
   ["PUT", /^\/api\/organisations\/override$/, (_, body) => setOrgOverride(body)],
+  // Merge one organisation into another by hand: { from, into } → { merged, company, undo }.
+  ["POST", /^\/api\/organisations\/merge$/, (_, body) => mergeOrganisations(body)],
+  // An organisation's type set by hand for all its spellings: { company, label } (null = automatic).
+  ["PUT", /^\/api\/organisations\/type$/, (_, body) => setOrganisationType(body)],
 ]
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {

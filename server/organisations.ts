@@ -1,8 +1,8 @@
 import { noul } from "@typesafe-ai/sdk"
 
 import { HttpError } from "./api.ts"
-import { getClient, normalise } from "./classify.ts"
-import { db } from "./db.ts"
+import { KINDS, classifyNewValues, getClient, normalise } from "./classify.ts"
+import { db, tx } from "./db.ts"
 
 /**
  * Organisation names people typed, merged into one name per company.
@@ -231,6 +231,70 @@ export function setOrgOverride(body: Record<string, unknown>) {
     throw new HttpError(400, "joins must be a name, \"\" to keep it on its own, or null for automatic.")
   }
   return { name, company: companyNames().get(name) ?? null }
+}
+
+/** Every organisation name (normalised) that belongs to a company, by its display name. */
+function namesOf(company: string) {
+  return [...companyNames()].filter(([, c]) => c === company).map(([n]) => n)
+}
+
+/**
+ * Merge one organisation into another by hand: every name in `from` joins `into`.
+ * Body: { from, into } (display names). Returns the overrides it replaced, so it can be undone
+ * with PUT /api/organisations/override for each.
+ */
+export function mergeOrganisations(body: Record<string, unknown>) {
+  const from = typeof body.from === "string" ? body.from : ""
+  const into = typeof body.into === "string" ? body.into : ""
+  if (!from || !into) throw new HttpError(400, "from and into are required.")
+  if (from === into) throw new HttpError(400, "Pick a different organisation to merge.")
+  const moving = namesOf(from)
+  const target = namesOf(into)[0]
+  if (!moving.length) throw new HttpError(404, `No organisation called “${from}”.`)
+  if (!target) throw new HttpError(404, `No organisation called “${into}”.`)
+  const overrides = new Map(
+    (db.prepare("SELECT name, joins FROM org_overrides").all() as { name: string; joins: string }[]).map((r) => [r.name, r.joins]),
+  )
+  const before = moving.map((name) => ({ name, joins: overrides.has(name) ? overrides.get(name)! : null }))
+  const upsert = db.prepare(
+    "INSERT INTO org_overrides (name, joins, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET joins = excluded.joins, updated_at = excluded.updated_at",
+  )
+  const now = new Date().toISOString()
+  tx(() => {
+    for (const name of moving) if (name !== target) upsert.run(name, target, now)
+  })
+  return { merged: moving.length, company: companyNames().get(target) ?? into, undo: before }
+}
+
+/**
+ * Set an organisation's type by hand for every name it's written as, or (label null) go back to
+ * automatic, which asks Jev again for those names. Body: { company, label }.
+ */
+export function setOrganisationType(body: Record<string, unknown>) {
+  const company = typeof body.company === "string" ? body.company : ""
+  const label = body.label
+  if (!company) throw new HttpError(400, "company is required.")
+  if (label !== null && !(typeof label === "string" && label in KINDS.org.labels)) {
+    throw new HttpError(400, `label must be null or one of: ${Object.keys(KINDS.org.labels).join(", ")}.`)
+  }
+  const names = namesOf(company)
+  if (!names.length) throw new HttpError(404, `No organisation called “${company}”.`)
+  const now = new Date().toISOString()
+  const set = db.prepare(
+    `INSERT INTO classifications (kind, input, label, confidence, source, model, classified_at)
+     VALUES ('org', ?, ?, NULL, 'manual', '', ?)
+     ON CONFLICT (kind, input) DO UPDATE SET label = excluded.label, confidence = NULL, source = 'manual',
+       model = '', classified_at = excluded.classified_at`,
+  )
+  const clear = db.prepare("DELETE FROM classifications WHERE kind = 'org' AND input = ? AND source = 'manual'")
+  tx(() => {
+    for (const n of names) {
+      if (label === null) clear.run(n)
+      else set.run(n, label, now)
+    }
+  })
+  if (label === null) classifyNewValues() // re-ask Jev for the names that lost their label
+  return { company, names: names.length, label }
 }
 
 // ---------- Jev run ----------
