@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/organisations" | "/organisation"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/topics", "/approvals", "/organisations"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
@@ -11,6 +11,8 @@ const EVENT_PATH = /^\/events\/([\w-]+)$/
 const EMAILS_PATH = /^\/emails\/([\w-]+)$/
 /** Smart approvals for one event: #/approvals/<event id>. */
 const APPROVALS_PATH = /^\/approvals\/([\w-]+)$/
+/** Audience mix for one event: #/mix/<event id> (#/mix picks one). */
+const MIX_PATH = /^\/mix\/([\w-]+)$/
 /** One organisation's page: #/organisations/<company name, URL-encoded>. */
 const ORG_PATH = /^\/organisations\/(.+)$/
 /** A guest's RSVP page, linked from their email: #/rsvp/<message id>. */
@@ -33,6 +35,8 @@ function read(): RouteState {
   if (m) return { route: "/emails", eventId: m[1], token: null }
   m = APPROVALS_PATH.exec(path)
   if (m) return { route: "/approvals", eventId: m[1], token: null }
+  m = MIX_PATH.exec(path)
+  if (m) return { route: "/mix", eventId: m[1], token: null }
   m = ORG_PATH.exec(path)
   if (m) {
     try {
@@ -71,6 +75,8 @@ export const emailsHref = (id: string) => `#/emails/${id}`
 
 /** Smart approvals for one event. */
 export const approvalsHref = (id: string) => `#/approvals/${id}`
+/** Audience mix for one event. */
+export const mixHref = (id: string) => `#/mix/${id}`
 
 /** One organisation's page. */
 export const orgHref = (company: string) => `#/organisations/${encodeURIComponent(company)}`

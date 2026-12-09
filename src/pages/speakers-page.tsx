@@ -143,7 +143,7 @@ function score(p: Person, came: number, interests: string[], topics: string[]) {
 }
 
 /**
- * Scout speaker: likely speakers among the people who come to your events,
+ * Speaker Scout: likely speakers among the people who come to your events,
  * ranked by seniority, how often they come and interest in the topics you pick.
  * Computed in the browser; only the status and note set by hand are saved.
  */
@@ -252,18 +252,18 @@ export function SpeakersPage({ events }: { events: LeaderEvent[] }) {
       c.person.linkedin,
     ])
     downloadCsv(
-      "scout-speaker.csv",
+      "speaker-scout.csv",
       toCSV(
         ["name", "email", "organisation", "role", "role_group", "seniority", "events_came", "interests", "score", "spoke_at", "status", "note", "linkedin"],
         rows,
       ),
     )
-    toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "person" : "people"} to scout-speaker.csv`)
+    toast.info(`Exported ${rows.length.toLocaleString()} ${rows.length === 1 ? "person" : "people"} to speaker-scout.csv`)
   }
 
   const header = (
     <PageHeader
-      title="Scout speaker"
+      title="Speaker Scout"
       info={SPEAKERS_INFO}
       description="Likely speakers among the people who come to your events, and where things stand with asking them."
     />
