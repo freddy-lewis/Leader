@@ -624,21 +624,90 @@ export function setSpeaker(id: string, field: SpeakerField, value: unknown) {
   return setOverride(id, field, v || null)
 }
 
-/** Store a value set by hand under every identity key of one person (null clears it). */
-function setOverride(id: string, field: string, value: unknown) {
+/** Notes and tags: the organiser's own labels for a person. */
+const MAX_TAG = 40
+const MAX_TAGS = 20
+const MAX_PERSON_NOTE = 2000
+const PERSON_LABEL_FIELDS = ["tags", "note"] as const
+export type PersonLabelField = (typeof PERSON_LABEL_FIELDS)[number]
+export const isPersonLabelField = (f: string): f is PersonLabelField => (PERSON_LABEL_FIELDS as readonly string[]).includes(f)
+
+/** Tags from a request: trimmed, spaces collapsed, de-duplicated ignoring case, first spelling kept. */
+export function parseTags(v: unknown): string[] {
+  if (!Array.isArray(v) || !v.every((t) => typeof t === "string")) throw new Error("tags must be an array of text.")
+  const seen = new Map<string, string>()
+  for (const raw of v as string[]) {
+    const t = raw.replace(/\s+/g, " ").trim()
+    if (!t) continue
+    if (t.length > MAX_TAG) throw new Error(`Tags can be at most ${MAX_TAG} characters.`)
+    if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t)
+  }
+  if (seen.size > MAX_TAGS) throw new Error(`A person can have at most ${MAX_TAGS} tags.`)
+  return [...seen.values()]
+}
+
+/** Set a person's tags ({ tags: [] } clears them) or note ("" or null clears it). */
+export function setPersonLabel(id: string, field: PersonLabelField, value: unknown) {
+  if (field === "tags") {
+    const tags = parseTags(value ?? [])
+    return setOverride(id, "tags", tags.length ? JSON.stringify(tags) : null)
+  }
+  if (value !== null && typeof value !== "string") throw new Error("note must be text.")
+  const note = typeof value === "string" ? value.trim().slice(0, MAX_PERSON_NOTE) : ""
+  return setOverride(id, "note", note || null)
+}
+
+/**
+ * Add and remove tags for many people at once (e.g. everyone in a filtered list).
+ * Body: { ids, add?: string[], remove?: string[] }. Returns how many people changed.
+ */
+export function tagPeople(body: Record<string, unknown>) {
+  const ids = body.ids
+  if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) throw new Error("ids must be an array of person ids.")
+  const add = parseTags(body.add ?? [])
+  const remove = new Set(parseTags(body.remove ?? []).map((t) => t.toLowerCase()))
+  if (!add.length && !remove.size) throw new Error("Nothing to add or remove.")
+  const current = new Map(listPeople().map((p) => [p.id, p.tags]))
+  let changed = 0
+  tx(() => {
+    for (const id of ids as string[]) {
+      const before = current.get(id)
+      if (!before) continue
+      const kept = before.filter((t) => !remove.has(t.toLowerCase()))
+      const next = [...kept, ...add.filter((t) => !kept.some((k) => k.toLowerCase() === t.toLowerCase()))]
+      if (next.length > MAX_TAGS) throw new Error(`A person can have at most ${MAX_TAGS} tags.`)
+      if (next.length === before.length && next.every((t, i) => t === before[i])) continue
+      writeOverride(identityKeys(id)!, "tags", next.length ? JSON.stringify(next) : null)
+      changed++
+    }
+  })
+  return { changed }
+}
+
+/** Every identity key of one person (e:<email>, l:<linkedin>); null if there's no such person. */
+function identityKeys(id: string) {
   const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
   if (!person) return null
   const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
-  const keys = [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
-  tx(() => {
-    const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
-    const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
-    const now = new Date().toISOString()
-    for (const k of keys) {
-      del.run(k, field)
-      if (value !== null) ins.run(k, field, value as string, now)
-    }
-  })
+  return [...emails.map((e) => `e:${e}`), ...(person.linkedin ? [`l:${person.linkedin}`] : [])]
+}
+
+/** Replace one field under the given identity keys (null clears it). Call inside a transaction for many people. */
+function writeOverride(keys: string[], field: string, value: string | null) {
+  const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
+  const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
+  const now = new Date().toISOString()
+  for (const k of keys) {
+    del.run(k, field)
+    if (value !== null) ins.run(k, field, value, now)
+  }
+}
+
+/** Store a value set by hand under every identity key of one person (null clears it). */
+function setOverride(id: string, field: string, value: unknown) {
+  const keys = identityKeys(id)
+  if (!keys) return null
+  tx(() => writeOverride(keys, field, value as string | null))
   return listPeople().find((p) => p.id === id) ?? null
 }
 
@@ -698,6 +767,22 @@ export function listPeople() {
       if (v) return v
     }
     return null
+  }
+  // Tags from every identity key, merged: two records that turn out to be one person keep both sets.
+  const tagsOf = (p: { id: string; linkedin: string }) => {
+    const byKey = overrides.get("tags")
+    if (!byKey) return []
+    const seen = new Map<string, string>()
+    for (const k of [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]) {
+      const v = byKey.get(k)
+      if (!v) continue
+      try {
+        for (const t of JSON.parse(v) as string[]) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t)
+      } catch {
+        // ignore a damaged value
+      }
+    }
+    return [...seen.values()]
   }
   // Organisation / job title kept by hand (e.g. "Keep current" in an import review) win over the latest answer.
   for (const p of people) {
@@ -781,6 +866,9 @@ export function listPeople() {
     // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
     speakerStatus: overrideOf(p, "speakerStatus"),
     speakerNote: overrideOf(p, "speakerNote") ?? "",
+    // The organiser's own labels and note.
+    tags: tagsOf(p),
+    note: overrideOf(p, "note") ?? "",
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],
   }))

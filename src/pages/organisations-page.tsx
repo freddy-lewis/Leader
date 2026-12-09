@@ -17,6 +17,7 @@ import { downloadCsv, toCSV } from "@/lib/csv"
 import { todayISO, type LeaderEvent } from "@/lib/events"
 import { ORGS_INFO, ORG_SPELLINGS_INFO, ORG_TREND_INFO } from "@/lib/feature-info"
 import {
+  allTags,
   NOT_SPECIFIED,
   ORG_TYPE_ORDER,
   ROLE_GROUP_ORDER,
@@ -413,6 +414,7 @@ export function OrganisationPage({ events, name }: { events: LeaderEvent[]; name
         setSelected(updated)
       }}
       onSpellingsChanged={reload}
+      tagSuggestions={allTags(people ?? [])}
     />
   )
 }
@@ -425,6 +427,7 @@ function CompanyDetail({
   onSelect,
   onPersonUpdated,
   onSpellingsChanged,
+  tagSuggestions,
 }: {
   company: Company
   past: LeaderEvent[]
@@ -433,6 +436,7 @@ function CompanyDetail({
   onSelect: (p: Person | null) => void
   onPersonUpdated: (p: Person) => void
   onSpellingsChanged: () => Promise<void>
+  tagSuggestions: string[]
 }) {
   const pastIds = new Set(past.map((e) => e.id))
   const today = todayISO()
@@ -545,6 +549,8 @@ function CompanyDetail({
         onOpenChange={(open) => !open && onSelect(null)}
         onSetSeniority={async (p, seniority) => onPersonUpdated(await api<Person>("PATCH", `/people/${p.id}`, { seniority }))}
         onSetRoleGroup={async (p, roleGroup) => onPersonUpdated(await api<Person>("PATCH", `/people/${p.id}`, { roleGroup }))}
+        onUpdated={onPersonUpdated}
+        tagSuggestions={tagSuggestions}
       />
 
       <p className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">

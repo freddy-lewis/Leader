@@ -11,6 +11,7 @@ import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { InfoTip } from "@/components/info-tip"
+import { PersonLabels } from "@/components/person-labels"
 import { ROLE_INFO, SENIORITY_INFO, type FeatureInfo } from "@/lib/feature-info"
 import { personTopics } from "@/lib/topics"
 
@@ -24,6 +25,8 @@ export function PersonSheet({
   onRemove,
   onSetSeniority,
   onSetRoleGroup,
+  onUpdated,
+  tagSuggestions,
 }: {
   person: Person | null
   events: LeaderEvent[]
@@ -34,12 +37,16 @@ export function PersonSheet({
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
   /** Set this person's role by hand (null = back to automatic). Read-only when omitted. */
   onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
+  /** Called with the saved person after their tags or note change. */
+  onUpdated?: (p: Person) => void
+  /** Tags already in use, offered while typing. */
+  tagSuggestions?: string[]
 }) {
   return (
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
         {person && (
-          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} />
+          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} tagSuggestions={tagSuggestions} />
         )}
       </SheetContent>
     </Sheet>
@@ -52,12 +59,16 @@ function PersonDetail({
   onRemove,
   onSetSeniority,
   onSetRoleGroup,
+  onUpdated,
+  tagSuggestions,
 }: {
   person: Person
   events: LeaderEvent[]
   onRemove?: (p: Person) => Promise<void>
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
   onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
+  onUpdated?: (p: Person) => void
+  tagSuggestions?: string[]
 }) {
   const [removing, setRemoving] = useState(false)
   const dated = p.registrations.filter((r) => r.eventDate)
@@ -144,6 +155,8 @@ function PersonDetail({
             )}
           </div>
         )}
+
+        <PersonLabels person={p} suggestions={tagSuggestions} onUpdated={onUpdated} />
 
         <div className="grid grid-cols-3 gap-2">
           <Stat icon={CalendarCheckIcon} label={total === 1 ? "Event" : "Events"} value={total} />
