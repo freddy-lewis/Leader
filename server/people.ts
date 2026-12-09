@@ -812,6 +812,7 @@ export function listPeople() {
   // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
   const groups = { role: new Map<string, string>(), roleGroup: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
   const personAnswers = new Map<string, { label: string; confidence: number }>()
+  const manualOrg = new Set<string>() // organisation types set by hand
   for (const c of db.prepare("SELECT kind, input, label, confidence, source FROM classifications").all() as {
     kind: "role" | "roleGroup" | "org" | "person"
     input: string
@@ -819,6 +820,7 @@ export function listPeople() {
     confidence: number | null
     source: string
   }[]) {
+    if (c.kind === "org" && c.source === "manual") manualOrg.add(c.input)
     if (c.kind === "person") personAnswers.set(c.input, { label: c.label, confidence: c.source === "manual" ? 1 : (c.confidence ?? 0) })
     else groups[c.kind]?.set(c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear")
   }
@@ -861,6 +863,7 @@ export function listPeople() {
     roleGroup: overrideOf(p, "roleGroup") ?? groupOf("roleGroup", p.role),
     roleGroupManual: overrideOf(p, "roleGroup") !== null,
     orgType: groupOf("org", p.organisation),
+    orgTypeManual: !!p.organisation && manualOrg.has(normalise(p.organisation)),
     // Organisation merged with its other spellings (see organisations.ts); "" when none given.
     company: p.organisation ? (companies.get(normalise(p.organisation)) ?? p.organisation.trim()) : "",
     // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.

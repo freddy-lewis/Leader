@@ -43,6 +43,7 @@ export interface Person {
   roleGroup: string | null // job title deduplicated into a type of work by Jev (or by hand); null when no title or not classified yet
   roleGroupManual: boolean // true when the role was set by hand for this person
   orgType: string | null // organisation grouped the same way
+  orgTypeManual: boolean // true when the organisation's type was set by hand
   speakerStatus: SpeakerStatus | null // speaker scouting: where asking them to speak stands; null if not asked
   speakerNote: string
   tags: string[] // the organiser's own labels
