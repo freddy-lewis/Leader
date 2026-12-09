@@ -7,6 +7,7 @@ import {
   HeartHandshakeIcon,
   LightbulbIcon,
   MailIcon,
+  PieChartIcon,
   MicIcon,
   ScanLineIcon,
   SettingsIcon,
@@ -51,7 +52,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Master list", icon: ContactIcon, route: "/people" },
         { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
-        { title: "Scout speaker", icon: MicIcon, route: "/speakers" },
+        { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
       ],
     },
@@ -67,6 +68,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       label: "Insights",
       items: [
         { title: "Analytics", icon: BarChart3Icon, route: "/analytics" },
+        { title: "Audience mix", icon: PieChartIcon, route: "/mix" },
         { title: "Turnout", icon: UsersRoundIcon, route: "/turnout" },
         { title: "Topic demand", icon: LightbulbIcon, route: "/topics" },
         { title: "Organisations", icon: Building2Icon, route: "/organisations" },

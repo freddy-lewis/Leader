@@ -93,7 +93,7 @@ export const SCORING_INFO: FeatureInfo = {
 }
 
 export const SPEAKERS_INFO: FeatureInfo = {
-  title: "Scout speaker",
+  title: "Speaker Scout",
   body: (
     <>
       <p>
@@ -243,6 +243,27 @@ export const TOPIC_DRAW_INFO: FeatureInfo = {
       <p>
         Comparing with nearby events rather than all of them allows for your events growing over time. Most events have several topics,
         though, so a topic shares the credit with the others on the same event.
+      </p>
+    </>
+  ),
+}
+
+export const MIX_INFO: FeatureInfo = {
+  title: "Audience mix",
+  body: (
+    <>
+      <p>
+        Who registered for this event, against who usually comes: everyone registered (waitlist included) for your last 6 past events
+        before it, counted once per event.
+      </p>
+      <p>
+        Shares count only people with a known value. Someone with no job title, or one that couldn’t be grouped, is left out of
+        seniority and role. <strong>What stands out</strong> lists differences of 5 points or more where both sides have at least 30
+        people.
+      </p>
+      <p>
+        For an upcoming event with a waitlist, compare everyone registered, those with a place and those waitlisted, to see who to
+        approve to balance the room. Approving still happens in Luma.
       </p>
     </>
   ),

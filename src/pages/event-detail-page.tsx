@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
+import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, PieChartIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -19,7 +19,7 @@ import { forecastTurnout, percent, showUpRate } from "@/lib/turnout"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, todayISO, type LeaderEvent, type NewEvent, type Speaker } from "@/lib/events"
 import { eventCount, usePeople, type Person } from "@/lib/people"
-import { approvalsHref, emailsHref, href } from "@/lib/router"
+import { approvalsHref, emailsHref, href, mixHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { allTopics } from "@/lib/topics"
 import { cn } from "@/lib/utils"
@@ -158,6 +158,14 @@ export function EventDetailPage({
               <UserPlusIcon />
               {event.inviteCount > 0 ? "Edit guests" : "Add guests"}
             </Button>
+            {event.registrantCount > 0 && event.date && (
+              <Button variant="outline" size="sm" asChild>
+                <a href={mixHref(event.id)}>
+                  <PieChartIcon />
+                  Audience mix
+                </a>
+              </Button>
+            )}
             {event.registrantCount > 0 && isUpcoming(event) && (
               <Button variant="outline" size="sm" asChild>
                 <a href={approvalsHref(event.id)}>
