@@ -6,6 +6,7 @@ A local event and guest manager for community events: Vite + React web app, smal
 
 - **Never commit** `.env`, any `.csv`, or anything in `data/`. They hold the API key and guests' personal details. `.gitignore` covers them; keep it that way.
 - **Never send guest details** (names, emails, LinkedIn) to any outside service. Jev only receives job title, years in data, organisation and role area.
+- **Jev is internal.** Never name Jev (or TypeSafe) in the app's UI: labels, tooltips, info boxes and toasts say "grouped" or "automatic" instead. Code comments and these docs can name it.
 - **The organiser is excluded from the people data.** They're removed through the recycle bin (`excluded_people`) and must stay out of the master list, counts and analytics.
 - **Ask before committing or pushing.** Work on a `feat/…` branch from an up-to-date `main`, one PR per feature. Before pushing more commits to a PR branch, check the PR is still open; merged PRs need a new branch and PR. Commit messages are short and plain ("Put back buttons top left on every sub-page").
 

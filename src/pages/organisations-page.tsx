@@ -740,7 +740,7 @@ function OrgTypeSelect({ company: c, onChanged }: { company: Company; onChanged:
     try {
       await api("PUT", "/organisations/type", { company: c.name, label })
       await onChanged()
-      toast.success(label ? `${c.name} is now “${label}”` : `${c.name}’s type is automatic again; Leader will ask Jev for it`)
+      toast.success(label ? `${c.name} is now “${label}”` : `${c.name}’s type is automatic again`)
     } catch (err) {
       toast.error(`Couldn’t change the type: ${(err as Error).message}`)
     }
@@ -759,7 +759,7 @@ function OrgTypeSelect({ company: c, onChanged }: { company: Company; onChanged:
           </SelectItem>
         ))}
         <SelectItem value="Unclear">Not an organisation / unclear</SelectItem>
-        {manual && <SelectItem value={AUTOMATIC}>Automatic (ask Jev again)</SelectItem>}
+        {manual && <SelectItem value={AUTOMATIC}>Automatic</SelectItem>}
       </SelectContent>
     </Select>
   )
