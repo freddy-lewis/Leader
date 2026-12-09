@@ -26,10 +26,14 @@ export interface LeaderEvent {
   createdAt: string // ISO
   listCount: number
   registrantCount: number
+  /** People with a place: registered and not waitlisted. */
+  placeCount: number
+  /** How many actually turned up, counted by hand; null if not counted. */
+  headcount: number | null
   inviteCount: number // people picked to invite (see the event's guests)
 }
 
-export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount" | "inviteCount">
+export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount" | "placeCount" | "headcount" | "inviteCount">
 
 /** Events stored in the SQLite database via the local API. */
 export function useEvents() {

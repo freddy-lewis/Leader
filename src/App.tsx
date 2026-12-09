@@ -20,6 +20,7 @@ import { WinBackPage } from "@/pages/win-back-page"
 import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
+import { TurnoutPage } from "@/pages/turnout-page"
 import { OrganisationPage, OrganisationsPage } from "@/pages/organisations-page"
 import { EmailsPage } from "@/pages/emails-page"
 import { RsvpPage } from "@/pages/rsvp-page"
@@ -37,6 +38,7 @@ const TITLES: Record<Route, string> = {
   "/approvals": "Smart approvals",
   "/recycle-bin": "Recycle bin",
   "/analytics": "Analytics",
+  "/turnout": "Turnout",
   "/organisations": "Organisations",
   "/organisation": "Organisation",
 }
@@ -116,6 +118,7 @@ export default function App() {
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}
             {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
+            {route === "/turnout" && <TurnoutPage events={events} loading={loading} onSaved={reload} />}
             {route === "/organisations" && <OrganisationsPage events={events} />}
             {route === "/organisation" && org && <OrganisationPage key={org} events={events} name={org} />}
           </div>

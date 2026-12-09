@@ -30,9 +30,11 @@ interface EventRow {
   speakers: string
   capacity: number | null
   description: string
+  headcount: number | null
   created_at: string
   list_count?: number
   registrant_count?: number
+  place_count?: number
 }
 
 interface Speaker {
@@ -85,6 +87,9 @@ const toEvent = (r: EventRow) => ({
   createdAt: r.created_at,
   listCount: r.list_count ?? 0,
   registrantCount: r.registrant_count ?? 0,
+  // People with a place: registered and not waitlisted.
+  placeCount: r.place_count ?? 0,
+  headcount: r.headcount,
   inviteCount: 0,
 })
 
@@ -98,7 +103,9 @@ const EVENT_SELECT = `
   SELECT e.*,
     (SELECT COUNT(*) FROM guest_lists g WHERE g.event_id = e.id) AS list_count,
     (SELECT COUNT(DISTINCT r.person_id) FROM registrations r
-       JOIN guest_lists g ON g.id = r.list_id WHERE g.event_id = e.id) AS registrant_count
+       JOIN guest_lists g ON g.id = r.list_id WHERE g.event_id = e.id) AS registrant_count,
+    (SELECT COUNT(DISTINCT r.person_id) FROM registrations r
+       JOIN guest_lists g ON g.id = r.list_id WHERE g.event_id = e.id AND r.status != 'waitlist') AS place_count
   FROM events e`
 
 export function listEvents() {
@@ -188,6 +195,17 @@ export function updateEvent(id: string, body: Record<string, unknown>) {
     .run({ id, ...parseEvent(body) })
   if (!changes) throw new HttpError(404, "Event not found.")
   rebuildPeople() // event dates decide whose organisation / role is most recent
+  return getEvent(id)
+}
+
+/** How many people turned up, counted by hand. Body: { headcount: whole number, or null to clear }. */
+export function setHeadcount(id: string, body: Record<string, unknown>) {
+  const v = body.headcount
+  if (v !== null && !(typeof v === "number" && Number.isInteger(v) && v >= 0)) {
+    throw new HttpError(400, "headcount must be a whole number (0 or more), or null.")
+  }
+  const { changes } = db.prepare("UPDATE events SET headcount = ? WHERE id = ?").run(v as number | null, id)
+  if (!changes) throw new HttpError(404, "Event not found.")
   return getEvent(id)
 }
 

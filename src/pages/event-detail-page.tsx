@@ -8,9 +8,14 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { StatusBadge } from "@/components/cell-value"
+import { InfoTip } from "@/components/info-tip"
 import { PersonSheet } from "@/components/person-sheet"
+import { api } from "@/lib/api"
+import { TURNOUT_INFO } from "@/lib/feature-info"
+import { forecastTurnout, percent, showUpRate } from "@/lib/turnout"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, todayISO, type LeaderEvent, type NewEvent, type Speaker } from "@/lib/events"
 import { eventCount, usePeople, type Person } from "@/lib/people"
@@ -174,11 +179,12 @@ export function EventDetailPage({
         {event.description && <p className="mt-3 max-w-3xl text-sm">{event.description}</p>}
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className={cn("grid grid-cols-2 gap-3", event.date ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
         <Stat label="Registered" value={event.registrantCount} note={event.capacity ? `of ${event.capacity.toLocaleString()} capacity` : undefined} />
         <Stat label="First event with you" value={firstTime} note={attendees.length ? pct(firstTime, attendees.length) : undefined} />
         <Stat label="Returning" value={attendees.length - firstTime} note={attendees.length ? pct(attendees.length - firstTime, attendees.length) : undefined} />
         <Stat label="To invite" value={event.inviteCount} icon={MailPlusIcon} />
+        {event.date && <TurnoutStat event={event} events={events} onSaved={onGuestsSaved} />}
       </dl>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -419,6 +425,118 @@ const pct = (n: number, total: number) => `${Math.round((n / total) * 100)}% of 
 
 function Dash() {
   return <span className="text-muted-foreground/50">—</span>
+}
+
+/**
+ * Past events: how many turned up, counted by hand, and the show-up rate.
+ * Upcoming events: expected turnout from the show-up rates of past events.
+ */
+function TurnoutStat({ event, events, onSaved }: { event: LeaderEvent; events: LeaderEvent[]; onSaved: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState("")
+  const past = event.date! < todayISO()
+
+  if (!past) {
+    const f = forecastTurnout(event, events)
+    return (
+      <Card size="sm">
+        <CardContent>
+          <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            Expected turnout
+            <InfoTip title={TURNOUT_INFO.title}>{TURNOUT_INFO.body}</InfoTip>
+          </dt>
+          <dd className="text-2xl font-semibold tabular-nums">{f ? `~${f.expected.toLocaleString()}` : "—"}</dd>
+          <dd className="text-xs text-muted-foreground">
+            {f
+              ? `${f.low !== f.high ? `${f.low.toLocaleString()}–${f.high.toLocaleString()} of ` : "of "}${event.placeCount.toLocaleString()} with a place, from ${f.basedOn} past ${f.basedOn === 1 ? "event" : "events"}`
+              : !event.placeCount
+                ? "Upload the guest list to forecast"
+                : "Add headcounts to past events to forecast"}
+          </dd>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const rate = showUpRate(event)
+  async function save(headcount: number | null) {
+    try {
+      await api("PUT", `/events/${event.id}/headcount`, { headcount })
+      setOpen(false)
+      onSaved()
+    } catch (err) {
+      toast.error(`Couldn’t save the headcount: ${(err as Error).message}`)
+    }
+  }
+  const value = draft.trim() === "" ? null : Number(draft)
+  const valid = value === null || (Number.isInteger(value) && value >= 0)
+
+  return (
+    <Card size="sm">
+      <CardContent>
+        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          Came (headcount)
+          <InfoTip title={TURNOUT_INFO.title}>{TURNOUT_INFO.body}</InfoTip>
+          <Popover
+            open={open}
+            onOpenChange={(next) => {
+              if (next) setDraft(event.headcount === null ? "" : String(event.headcount))
+              setOpen(next)
+            }}
+          >
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon-sm" className="-my-1 ml-auto size-6" aria-label={event.headcount === null ? "Add headcount" : "Edit headcount"}>
+                <PencilIcon className="size-3.5" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-64">
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (valid) void save(value)
+                }}
+              >
+                <Label htmlFor="headcount">How many people turned up?</Label>
+                <Input
+                  id="headcount"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="e.g. 140"
+                  aria-invalid={!valid}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Your best count of people in the room. {event.placeCount.toLocaleString()} had a place.
+                </p>
+                <div className="flex justify-end gap-2">
+                  {event.headcount !== null && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => save(null)}>
+                      Clear
+                    </Button>
+                  )}
+                  <Button type="submit" size="sm" disabled={!valid}>
+                    Save
+                  </Button>
+                </div>
+              </form>
+            </PopoverContent>
+          </Popover>
+        </dt>
+        <dd className="text-2xl font-semibold tabular-nums">{event.headcount === null ? "—" : event.headcount.toLocaleString()}</dd>
+        <dd className="text-xs text-muted-foreground">
+          {rate !== null
+            ? `${percent(rate)} of ${event.placeCount.toLocaleString()} with a place`
+            : event.headcount !== null
+              ? "No guest list to compare with"
+              : "Not counted yet"}
+        </dd>
+      </CardContent>
+    </Card>
+  )
 }
 
 export function Stat({
