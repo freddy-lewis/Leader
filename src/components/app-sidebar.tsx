@@ -5,6 +5,7 @@ import {
   CalendarDaysIcon,
   ContactIcon,
   HeartHandshakeIcon,
+  LightbulbIcon,
   MailIcon,
   MicIcon,
   ScanLineIcon,
@@ -67,6 +68,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Analytics", icon: BarChart3Icon, route: "/analytics" },
         { title: "Turnout", icon: UsersRoundIcon, route: "/turnout" },
+        { title: "Topic demand", icon: LightbulbIcon, route: "/topics" },
         { title: "Organisations", icon: Building2Icon, route: "/organisations" },
       ],
     },

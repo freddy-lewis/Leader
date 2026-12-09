@@ -213,3 +213,37 @@ export const TURNOUT_INFO: FeatureInfo = {
     </>
   ),
 }
+
+export const TOPICS_INFO: FeatureInfo = {
+  title: "Topic demand",
+  body: (
+    <>
+      <p>Helps choose what your next event is about, from two signals:</p>
+      <p>
+        <strong>Tools people use:</strong> what they said on registration forms (“which engines / warehouses are you working with?”),
+        compared with the talks you’ve had. A popular tool no talk has covered is unmet demand.
+      </p>
+      <p>
+        <strong>Topics you’ve run:</strong> how many registered for events tagged with each topic, compared with a typical event, and
+        how long ago it last ran.
+      </p>
+      <p>Only topics and tools are counted; nothing about individual people is shown here.</p>
+    </>
+  ),
+}
+
+export const TOPIC_DRAW_INFO: FeatureInfo = {
+  title: "vs nearby",
+  body: (
+    <>
+      <p>
+        Registrations at each event with this topic, against the middle of the 4 events closest to it in date, averaged. +40% means its
+        events drew 40% more people than the events around them.
+      </p>
+      <p>
+        Comparing with nearby events rather than all of them allows for your events growing over time. Most events have several topics,
+        though, so a topic shares the credit with the others on the same event.
+      </p>
+    </>
+  ),
+}

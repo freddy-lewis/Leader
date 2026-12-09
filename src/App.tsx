@@ -21,6 +21,7 @@ import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
 import { AnalyticsPage } from "@/pages/analytics-page"
 import { TurnoutPage } from "@/pages/turnout-page"
+import { TopicsPage } from "@/pages/topics-page"
 import { OrganisationPage, OrganisationsPage } from "@/pages/organisations-page"
 import { EmailsPage } from "@/pages/emails-page"
 import { RsvpPage } from "@/pages/rsvp-page"
@@ -39,6 +40,7 @@ const TITLES: Record<Route, string> = {
   "/recycle-bin": "Recycle bin",
   "/analytics": "Analytics",
   "/turnout": "Turnout",
+  "/topics": "Topic demand",
   "/organisations": "Organisations",
   "/organisation": "Organisation",
 }
@@ -119,6 +121,7 @@ export default function App() {
             {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
             {route === "/turnout" && <TurnoutPage events={events} loading={loading} onSaved={reload} />}
+            {route === "/topics" && <TopicsPage events={events} />}
             {route === "/organisations" && <OrganisationsPage events={events} />}
             {route === "/organisation" && org && <OrganisationPage key={org} events={events} name={org} />}
           </div>

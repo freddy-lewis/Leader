@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/approvals" | "/organisations" | "/organisation"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/approvals", "/organisations"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/topics", "/approvals", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
