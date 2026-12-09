@@ -279,7 +279,8 @@ export const CHECKIN_INFO: FeatureInfo = {
         to check them in and the box clears for the next guest.
       </p>
       <p>
-        Everyone registered for the event is listed, waitlisted people included (marked). Check-ins are saved on this computer and
+        Everyone registered for the event is listed, waitlisted people included (marked), and so is anyone who said yes on Leader’s
+        RSVP page. Upcoming events are listed even before their guest list is imported. Check-ins are saved on this computer and
         count as real attendance: on the event page, and in Turnout instead of a headcount.
       </p>
       <p>

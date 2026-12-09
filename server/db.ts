@@ -295,6 +295,14 @@ const migrations: string[] = [
     PRIMARY KEY (event_id, key)
   );
   `,
+
+  // v17: the guest's ticket from a Luma export (the pk in qr_code_url), filled in when
+  // the master list is rebuilt. Kept for QR check-in, which is shelved for now (it's
+  // meant for a phone or iPad app); nothing reads it yet.
+  `
+  ALTER TABLE registrations ADD COLUMN ticket TEXT NOT NULL DEFAULT '';
+  CREATE INDEX registrations_ticket ON registrations (ticket) WHERE ticket != '';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }
