@@ -16,7 +16,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 import { dedupeStatus, setOrgOverride, startDedupe } from "./organisations.ts"
@@ -57,19 +57,33 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     return removed
   }],
   // Per-person values set by hand: seniority or role ({ seniority | roleGroup: "<group>" }, or null for
-  // automatic), or speaker scouting ({ speakerStatus: "asked" | "yes" | "no" | "notFit" | null } or { speakerNote }).
+  // automatic), speaker scouting ({ speakerStatus: "asked" | "yes" | "no" | "notFit" | null } or { speakerNote }),
+  // or the organiser's own labels ({ tags: string[] } or { note }).
   ["PATCH", /^\/api\/people\/([\w-]+)$/, ([id], body) => {
     const group = Object.keys(body).find(isPersonGroupField)
     const speaker = Object.keys(body).find(isSpeakerField)
-    if (!group && !speaker) throw new HttpError(400, "Nothing to update.")
+    const label = Object.keys(body).find(isPersonLabelField)
+    if (!group && !speaker && !label) throw new HttpError(400, "Nothing to update.")
     let person
     try {
-      person = group ? setPersonGroup(id, group, body[group]) : setSpeaker(id, speaker!, body[speaker!])
+      person = group
+        ? setPersonGroup(id, group, body[group])
+        : speaker
+          ? setSpeaker(id, speaker, body[speaker])
+          : setPersonLabel(id, label!, body[label!])
     } catch (err) {
       throw new HttpError(400, (err as Error).message)
     }
     if (!person) throw new HttpError(404, "Person not found.")
     return person
+  }],
+  // Add / remove tags for many people: { ids, add?: string[], remove?: string[] } → { changed }.
+  ["POST", /^\/api\/people\/tags$/, (_, body) => {
+    try {
+      return tagPeople(body)
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message)
+    }
   }],
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
   ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {

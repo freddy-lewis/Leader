@@ -10,7 +10,7 @@ import { FacetFilter } from "@/components/facet-filter"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { parseDate, type LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, SENIORITY_ORDER, buildFacet, eventCount, facetKey, groupFacet, isOrganisation, type Person } from "@/lib/people"
+import { allTags, NOT_SPECIFIED, SENIORITY_ORDER, buildFacet, eventCount, facetKey, groupFacet, isOrganisation, type Person } from "@/lib/people"
 import { cn } from "@/lib/utils"
 import { href, orgHref } from "@/lib/router"
 import { personTopics } from "@/lib/topics"
@@ -144,6 +144,11 @@ export function AnalyticsPage({ events }: { events: LeaderEvent[] }) {
           setPeople((prev) => prev?.map((x) => (x.id === p.id ? updated : x)) ?? prev)
           setSelected(updated)
         }}
+        onUpdated={(updated) => {
+          setPeople((prev) => prev?.map((x) => (x.id === updated.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
+        tagSuggestions={allTags(all)}
       />
 
       <ChartCard

@@ -23,6 +23,7 @@ import {
   DownloadIcon,
   LinkIcon,
   SearchIcon,
+  TagIcon,
   TagsIcon,
   XIcon,
 } from "lucide-react"
@@ -30,6 +31,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Select,
   SelectContent,
@@ -50,7 +52,7 @@ import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, buildFacet, countValues, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, allTags, buildFacet, countValues, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
 import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
@@ -96,6 +98,15 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
           <a href={`mailto:${p.email}`} onClick={(e) => e.stopPropagation()} className="text-xs text-muted-foreground hover:text-primary hover:underline">
             {p.email}
           </a>
+        )}
+        {p.tags.length > 0 && (
+          <span className="mt-1 flex max-w-72 flex-wrap gap-1" title={p.note || undefined}>
+            {p.tags.map((t) => (
+              <Badge key={t} variant="secondary" className="h-4.5 px-1.5 text-[11px] font-normal">
+                {t}
+              </Badge>
+            ))}
+          </span>
         )}
       </div>
     ),
@@ -200,9 +211,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [engines, setEngines] = useState<Set<string>>(new Set())
   const [seniorities, setSeniorities] = useState<Set<string>>(new Set())
   const [orgTypes, setOrgTypes] = useState<Set<string>>(new Set())
+  const [tagKeys, setTagKeys] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
+  const [reloadKey, setReloadKey] = useState(0)
   useEffect(() => {
     let cancelled = false
     api<Person[]>("GET", "/people")
@@ -211,15 +224,16 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const all = useMemo(() => people ?? [], [people])
 
-  // Search covers name, every email, organisation, role and LinkedIn handle.
+  // Search covers name, every email, organisation, role, LinkedIn handle, tags and note.
   const searchIndex = useMemo(
-    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, "")])])),
+    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, ""), ...p.tags, p.note])])),
     [all],
   )
+  const tagList = useMemo(() => allTags(all), [all])
 
   // Interests come from the topics of the events each person registered for.
   const topicsById = useMemo(() => {
@@ -230,7 +244,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Each filter's counts reflect the search and the *other* filter, so you can see
   // e.g. which roles exist at the organisations you've picked.
-  const { closeMatches, filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions } = useMemo(() => {
+  const { closeMatches, filtered, orgOptions, roleOptions, eventOptions, topicOptions, engineOptions, seniorityOptions, orgTypeOptions, tagOptions } = useMemo(() => {
     const terms = parseQuery(query)
     // Exact (start-of-word) matches first; close spellings only if there are none.
     const exactCount = terms ? all.filter((p) => matches(searchIndex.get(p.id)!, terms)).length : all.length
@@ -246,7 +260,10 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     // Each facet's counts apply every filter except its own.
     const inSeniority = (p: Person) => !seniorities.size || seniorities.has(p.seniority ?? NOT_SPECIFIED)
     const inOrgTypes = (p: Person) => !orgTypes.size || orgTypes.has(p.orgType ?? NOT_SPECIFIED)
+    const tagKeysOf = (p: Person) => p.tags.map((t) => t.toLowerCase())
+    const inTags = (p: Person) => !tagKeys.size || tagKeysOf(p).some((t) => tagKeys.has(t))
     const filters = {
+      tag: inTags,
       org: inOrgs,
       role: inRoles,
       event: inEvents,
@@ -284,8 +301,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       engineOptions: countValues(searched.filter(except("engine")), (p) => p.engines),
       seniorityOptions: groupFacet(searched.filter(except("seniority")), "seniority"),
       orgTypeOptions: groupFacet(searched.filter(except("orgType")), "orgType"),
+      // Keyed ignoring case, labelled with the most common spelling.
+      tagOptions: alphabetical(
+        countValues(searched.filter(except("tag")), tagKeysOf).map((o) => ({ ...o, label: tagList.find((t) => t.toLowerCase() === o.key) ?? o.key })),
+      ),
     }
-  }, [all, query, searchIndex, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, events, topicsById])
+  }, [all, query, searchIndex, orgs, roles, eventIds, topicKeys, engines, seniorities, orgTypes, tagKeys, tagList, events, topicsById])
   const hasOrgTypes = useMemo(() => all.some((p) => p.orgType), [all])
 
   const allOrgs = useMemo(() => buildFacet(all, "company"), [all])
@@ -312,6 +333,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
     setEngines(new Set())
     setSeniorities(new Set())
     setOrgTypes(new Set())
+    setTagKeys(new Set())
   }
 
   const labelOf = (opts: FacetOption[], key: string) =>
@@ -332,9 +354,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.roleGroup ?? "",
       p.seniority ?? "",
       p.orgType ?? "",
+      p.tags.join("; "),
+      p.note,
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note"],
       rows,
     )
     downloadCsv("people.csv", csv)
@@ -380,7 +404,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   }
 
   const facetsOn =
-    orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0 || seniorities.size > 0 || orgTypes.size > 0
+    orgs.size > 0 || roles.size > 0 || eventIds.size > 0 || topicKeys.size > 0 || engines.size > 0 || seniorities.size > 0 || orgTypes.size > 0 || tagKeys.size > 0
   const filtering = query.trim() !== "" || facetsOn
   // One-line summary of who's in the table: people, and the organisations and roles among them.
   const distinct = (values: (string | null)[]) => new Set(values.filter((v) => v && v !== "Unclear").map((v) => facetKey(v!))).size
@@ -432,6 +456,11 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               : `Role for ${p.name || "this person"} is automatic again (${updated.roleGroup ?? "Not specified"})`,
           )
         }}
+        onUpdated={(updated) => {
+          setPeople((prev) => prev?.map((x) => (x.id === updated.id ? updated : x)) ?? prev)
+          setSelected(updated)
+        }}
+        tagSuggestions={tagList}
       />
 
       <div className="flex flex-col gap-2">
@@ -446,7 +475,10 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
             className="pl-8"
           />
         </div>
-        <Button variant="outline" size="sm" className="ml-auto" onClick={exportCsv}>
+        {filtering && filtered.length > 0 && (
+          <BulkTag ids={filtered.map((p) => p.id)} tags={tagList} onDone={() => setReloadKey((k) => k + 1)} className="ml-auto" />
+        )}
+        <Button variant="outline" size="sm" className={cn(!(filtering && filtered.length > 0) && "ml-auto")} onClick={exportCsv}>
           <DownloadIcon />
           Export {filtering ? "filtered" : "all"}
         </Button>
@@ -461,6 +493,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         <FacetFilter title="Event" icon={CalendarDaysIcon} options={eventOptions} selected={eventIds} onChange={setEventIds} />
         <FacetFilter title="Topic" icon={TagsIcon} options={topicOptions} selected={topicKeys} onChange={setTopicKeys} />
         <FacetFilter title="Engine" icon={DatabaseIcon} options={engineOptions} selected={engines} onChange={setEngines} />
+        {tagList.length > 0 && <FacetFilter title="Tag" icon={TagIcon} options={tagOptions} selected={tagKeys} onChange={setTagKeys} />}
         {filtering && (
           <Button variant="destructive" size="sm" onClick={clearFilters}>
             Reset
@@ -495,6 +528,9 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
           ))}
           {[...seniorities].map((k) => (
             <Chip key={`s:${k}`} kind="Seniority" label={labelOf(seniorityOptions, k)} onRemove={() => setSeniorities(without(seniorities, k))} />
+          ))}
+          {[...tagKeys].map((k) => (
+            <Chip key={`tg:${k}`} kind="Tag" label={labelOf(tagOptions, k)} onRemove={() => setTagKeys(without(tagKeys, k))} />
           ))}
           {[...orgTypes].map((k) => (
             <Chip key={`ot:${k}`} kind="Org type" label={labelOf(orgTypeOptions, k)} onRemove={() => setOrgTypes(without(orgTypes, k))} />
@@ -631,4 +667,73 @@ function alphabetical(options: FacetOption[]) {
   const last = (o: FacetOption) =>
     o.key === NOT_SPECIFIED ? 4 : o.key === "Unclear" ? 3 : /^\p{L}/u.test(o.label) ? 0 : /^\d/.test(o.label) ? 1 : 2
   return [...options].sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
+}
+
+/** Add a tag to, or remove it from, everyone in the filtered list. */
+function BulkTag({ ids, tags, onDone, className }: { ids: string[]; tags: string[]; onDone: () => void; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const [tag, setTag] = useState("")
+  const [busy, setBusy] = useState(false)
+  const n = ids.length
+  const who = `${n.toLocaleString()} ${n === 1 ? "person" : "people"}`
+
+  async function run(action: "add" | "remove") {
+    const t = tag.replace(/\s+/g, " ").trim()
+    if (!t) return
+    const spelled = tags.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t
+    setBusy(true)
+    try {
+      const { changed } = await api<{ changed: number }>("POST", "/people/tags", { ids, [action]: [spelled] })
+      toast.success(
+        action === "add"
+          ? `Tagged ${changed.toLocaleString()} ${changed === 1 ? "person" : "people"} “${spelled}”${changed < n ? ` (${(n - changed).toLocaleString()} already had it)` : ""}`
+          : `Removed “${spelled}” from ${changed.toLocaleString()} ${changed === 1 ? "person" : "people"}`,
+      )
+      setOpen(false)
+      setTag("")
+      onDone()
+    } catch (err) {
+      toast.error(`Couldn’t update tags: ${(err as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className={className}>
+          <TagIcon />
+          Tag {who}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run("add")
+          }}
+        >
+          <label htmlFor="bulk-tag" className="text-sm font-medium">
+            Tag everyone in this list ({who})
+          </label>
+          <Input id="bulk-tag" list="bulk-tag-list" value={tag} maxLength={40} autoFocus onChange={(e) => setTag(e.target.value)} placeholder="e.g. Met at Gurgaon" />
+          <datalist id="bulk-tag-list">
+            {tags.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" disabled={busy || !tag.trim()} onClick={() => void run("remove")}>
+              Remove
+            </Button>
+            <Button type="submit" size="sm" disabled={busy || !tag.trim()}>
+              Add
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
+  )
 }

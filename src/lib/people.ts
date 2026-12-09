@@ -45,6 +45,8 @@ export interface Person {
   orgType: string | null // organisation grouped the same way
   speakerStatus: SpeakerStatus | null // speaker scouting: where asking them to speak stands; null if not asked
   speakerNote: string
+  tags: string[] // the organiser's own labels
+  note: string // the organiser's own note
   firstSeenAt: string
   registrations: Registration[] // oldest event first
 }
@@ -109,6 +111,20 @@ export function countValues(people: Person[], values: (p: Person) => string[]): 
   return [...counts.entries()]
     .map(([key, count]) => ({ key, label: key, count }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+/** Every tag in use, A–Z, with its most common spelling. */
+export function allTags(people: Person[]) {
+  const counts = new Map<string, Map<string, number>>()
+  for (const p of people)
+    for (const t of p.tags) {
+      const forms = counts.get(t.toLowerCase()) ?? new Map<string, number>()
+      forms.set(t, (forms.get(t) ?? 0) + 1)
+      counts.set(t.toLowerCase(), forms)
+    }
+  return [...counts.values()]
+    .map((forms) => [...forms.entries()].sort((a, b) => b[1] - a[1])[0][0])
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
 }
 
 /** Display order for classified groups (least to most senior, then other kinds of work). */

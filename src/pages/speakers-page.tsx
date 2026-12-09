@@ -18,7 +18,7 @@ import { api } from "@/lib/api"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { todayISO, type LeaderEvent, type Speaker } from "@/lib/events"
 import { SPEAKERS_INFO, SPEAKER_RECENT_INFO, SPEAKER_SCORE_INFO } from "@/lib/feature-info"
-import { NOT_SPECIFIED, facetKey, groupFacet, usePeople, type FacetOption, type Person, type SpeakerStatus } from "@/lib/people"
+import { allTags, NOT_SPECIFIED, facetKey, groupFacet, usePeople, type FacetOption, type Person, type SpeakerStatus } from "@/lib/people"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { WINDOWS, monthsAgoISO, speakerSearchLinks } from "@/lib/speaker-search"
 import { allTopics, personTopics } from "@/lib/topics"
@@ -288,6 +288,11 @@ export function SpeakersPage({ events }: { events: LeaderEvent[] }) {
           setEdited((prev) => new Map(prev).set(updated.id, updated))
           setSelected(updated)
         }}
+        onUpdated={(updated) => {
+          setEdited((prev) => new Map(prev).set(updated.id, updated))
+          setSelected(updated)
+        }}
+        tagSuggestions={allTags(all ?? [])}
       />
 
       <div className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3 text-sm">

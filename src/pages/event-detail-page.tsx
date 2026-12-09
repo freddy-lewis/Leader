@@ -18,7 +18,7 @@ import { TURNOUT_INFO } from "@/lib/feature-info"
 import { forecastTurnout, percent, showUpRate } from "@/lib/turnout"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, todayISO, type LeaderEvent, type NewEvent, type Speaker } from "@/lib/events"
-import { eventCount, usePeople, type Person } from "@/lib/people"
+import { allTags, eventCount, usePeople, type Person } from "@/lib/people"
 import { approvalsHref, emailsHref, href, mixHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { allTopics } from "@/lib/topics"
@@ -49,7 +49,10 @@ export function EventDetailPage({
   onGuestsSaved: () => void
 }) {
   const event = events.find((e) => e.id === eventId)
-  const { people, error: peopleError } = usePeople()
+  const { people: loaded, error: peopleError } = usePeople()
+  // Tags and notes edited here, so reopening someone shows what was saved.
+  const [edited, setEdited] = useState<Map<string, Person>>(new Map())
+  const people = useMemo(() => loaded?.map((p) => edited.get(p.id) ?? p) ?? null, [loaded, edited])
   const [editing, setEditing] = useState<"topics" | "speakers" | "guests" | null>(null)
   const [selected, setSelected] = useState<Person | null>(null)
   const [query, setQuery] = useState("")
@@ -381,7 +384,16 @@ export function EventDetailPage({
         </CardContent>
       </Card>
 
-      <PersonSheet person={selected} events={events} onOpenChange={(open) => !open && setSelected(null)} />
+      <PersonSheet
+        person={selected}
+        events={events}
+        onOpenChange={(open) => !open && setSelected(null)}
+        onUpdated={(updated) => {
+          setEdited((prev) => new Map(prev).set(updated.id, updated))
+          setSelected(updated)
+        }}
+        tagSuggestions={allTags(people ?? [])}
+      />
 
       <TopicsDialog
         event={editing === "topics" ? event : null}
