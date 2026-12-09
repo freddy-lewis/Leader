@@ -60,7 +60,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       label: "Guests",
       items: [
         { title: "Guest list", icon: UsersIcon, route: "/guests" },
-        { title: "Check-in", icon: ScanLineIcon },
+        { title: "Check-in", icon: ScanLineIcon, route: "/checkin" },
         { title: "Email guests", icon: MailIcon, route: "/emails" },
       ],
     },

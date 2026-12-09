@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
-import { applyReview, invitedIds, previewImport, rebuildPeople, setInvites } from "./people.ts"
+import { applyReview, checkedInCounts, invitedIds, previewImport, rebuildPeople, setInvites } from "./people.ts"
 import { classifyNewValues } from "./classify.ts"
 import { dedupeNewOrganisations } from "./organisations.ts"
 
@@ -90,13 +90,15 @@ const toEvent = (r: EventRow) => ({
   // People with a place: registered and not waitlisted.
   placeCount: r.place_count ?? 0,
   headcount: r.headcount,
+  checkedInCount: 0,
   inviteCount: 0,
 })
 
-/** Add how many people are on each event's invite list. */
-function withInvites<T extends { id: string; inviteCount: number }>(events: T[]): T[] {
+/** Add how many people are on each event's invite list, and how many were checked in. */
+function withInvites<T extends { id: string; inviteCount: number; checkedInCount: number }>(events: T[]): T[] {
   const invited = invitedIds()
-  return events.map((e) => ({ ...e, inviteCount: invited.get(e.id)?.length ?? 0 }))
+  const checkedIn = checkedInCounts()
+  return events.map((e) => ({ ...e, inviteCount: invited.get(e.id)?.length ?? 0, checkedInCount: checkedIn.get(e.id) ?? 0 }))
 }
 
 const EVENT_SELECT = `

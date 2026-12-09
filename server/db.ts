@@ -283,6 +283,18 @@ const migrations: string[] = [
   `
   ALTER TABLE events ADD COLUMN headcount INTEGER;
   `,
+
+  // v16: check-ins recorded in Leader at the door, keyed by the person's identity keys
+  // (e:<email>, l:<linkedin>, or p:<person id> for someone with neither) so they survive
+  // rebuilds of the master list. Check-ins from Luma exports come from the guest list itself.
+  `
+  CREATE TABLE checkins (
+    event_id      TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    key           TEXT NOT NULL,
+    checked_in_at TEXT NOT NULL,
+    PRIMARY KEY (event_id, key)
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

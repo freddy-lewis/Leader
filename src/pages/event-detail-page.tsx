@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, PieChartIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
+import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, PieChartIcon, ScanLineIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,11 +15,11 @@ import { InfoTip } from "@/components/info-tip"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { TURNOUT_INFO } from "@/lib/feature-info"
-import { forecastTurnout, percent, showUpRate } from "@/lib/turnout"
+import { came, forecastTurnout, percent, showUpRate } from "@/lib/turnout"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, todayISO, type LeaderEvent, type NewEvent, type Speaker } from "@/lib/events"
 import { allTags, eventCount, usePeople, type Person } from "@/lib/people"
-import { approvalsHref, emailsHref, href, mixHref } from "@/lib/router"
+import { approvalsHref, checkinHref, emailsHref, href, mixHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { allTopics } from "@/lib/topics"
 import { cn } from "@/lib/utils"
@@ -161,6 +161,14 @@ export function EventDetailPage({
               <UserPlusIcon />
               {event.inviteCount > 0 ? "Edit guests" : "Add guests"}
             </Button>
+            {event.registrantCount > 0 && isUpcoming(event) && (
+              <Button variant="outline" size="sm" asChild>
+                <a href={checkinHref(event.id)}>
+                  <ScanLineIcon />
+                  Check-in
+                </a>
+              </Button>
+            )}
             {event.registrantCount > 0 && event.date && (
               <Button variant="outline" size="sm" asChild>
                 <a href={mixHref(event.id)}>
@@ -472,6 +480,7 @@ function TurnoutStat({ event, events, onSaved }: { event: LeaderEvent; events: L
               : !event.placeCount
                 ? "Upload the guest list to forecast"
                 : "Add headcounts to past events to forecast"}
+            {event.checkedInCount > 0 && ` · ${event.checkedInCount.toLocaleString()} checked in so far`}
           </dd>
         </CardContent>
       </Card>
@@ -495,7 +504,7 @@ function TurnoutStat({ event, events, onSaved }: { event: LeaderEvent; events: L
     <Card size="sm">
       <CardContent>
         <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          Came (headcount)
+          {event.headcount === null && event.checkedInCount > 0 ? "Came (checked in)" : "Came (headcount)"}
           <InfoTip title={TURNOUT_INFO.title}>{TURNOUT_INFO.body}</InfoTip>
           <Popover
             open={open}
@@ -546,13 +555,14 @@ function TurnoutStat({ event, events, onSaved }: { event: LeaderEvent; events: L
             </PopoverContent>
           </Popover>
         </dt>
-        <dd className="text-2xl font-semibold tabular-nums">{event.headcount === null ? "—" : event.headcount.toLocaleString()}</dd>
+        <dd className="text-2xl font-semibold tabular-nums">{came(event)?.n.toLocaleString() ?? "—"}</dd>
         <dd className="text-xs text-muted-foreground">
           {rate !== null
             ? `${percent(rate)} of ${event.placeCount.toLocaleString()} with a place`
-            : event.headcount !== null
+            : came(event)
               ? "No guest list to compare with"
               : "Not counted yet"}
+          {event.headcount !== null && event.checkedInCount > 0 && ` · ${event.checkedInCount.toLocaleString()} checked in`}
         </dd>
       </CardContent>
     </Card>
