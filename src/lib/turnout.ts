@@ -1,16 +1,25 @@
 import { todayISO, type LeaderEvent } from "@/lib/events"
 
 /**
- * Turnout from headcounts. Until check-ins are recorded, the organiser's
- * headcount for past events is the only measure of who actually came.
+ * Turnout: how many actually came. The organiser's headcount wins (it can
+ * include walk-ins and people nobody checked in); without one, the people
+ * checked in at the door (in Leader or Luma) count.
  */
+
+/** How many came and how we know, or null if neither was recorded. */
+export function came(e: LeaderEvent): { n: number; from: "headcount" | "check-ins" } | null {
+  if (e.headcount !== null) return { n: e.headcount, from: "headcount" }
+  if (e.checkedInCount > 0) return { n: e.checkedInCount, from: "check-ins" }
+  return null
+}
 
 /** Share of the people with a place (registered, not waitlisted) who turned up. Null if not counted. */
 export function showUpRate(e: LeaderEvent) {
-  return e.headcount !== null && e.placeCount > 0 ? e.headcount / e.placeCount : null
+  const c = came(e)
+  return c && e.placeCount > 0 ? c.n / e.placeCount : null
 }
 
-/** Past dated events with a headcount, oldest first. */
+/** Past dated events with a headcount or check-ins, oldest first. */
 export function countedEvents(events: LeaderEvent[]) {
   const today = todayISO()
   return events

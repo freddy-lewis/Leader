@@ -199,16 +199,17 @@ export const TURNOUT_INFO: FeatureInfo = {
   body: (
     <>
       <p>
-        Luma check-ins weren’t used, so Leader can’t tell who actually came. Instead, add your <strong>headcount</strong> for each past
-        event: your best count of people in the room.
+        How many actually came: your <strong>headcount</strong> (your best count of people in the room) if you’ve added one, otherwise the
+        people <strong>checked in</strong> at the door on the Check-in page or in Luma. A headcount wins because it also covers walk-ins
+        and anyone not checked in.
       </p>
       <p>
-        The <strong>show-up rate</strong> is the headcount out of the people who had a place (registered, not waitlisted).
+        The <strong>show-up rate</strong> is that number out of the people who had a place (registered, not waitlisted).
       </p>
       <p>
         <strong>Expected turnout</strong> for an upcoming event is its people with a place × the typical show-up rate of past events.
         The range covers the middle half of those rates once 4 or more events are counted (the lowest to the highest before that). It
-        gets better with every headcount you add.
+        gets better with every event you count.
       </p>
     </>
   ),
@@ -264,6 +265,26 @@ export const MIX_INFO: FeatureInfo = {
       <p>
         For an upcoming event with a waitlist, compare everyone registered, those with a place and those waitlisted, to see who to
         approve to balance the room. Approving still happens in Luma.
+      </p>
+    </>
+  ),
+}
+
+export const CHECKIN_INFO: FeatureInfo = {
+  title: "Check-in",
+  body: (
+    <>
+      <p>
+        Check people in at the door. Type part of a name, email or organisation; when only one person is left, press <strong>Enter</strong>{" "}
+        to check them in and the box clears for the next guest.
+      </p>
+      <p>
+        Everyone registered for the event is listed, waitlisted people included (marked). Check-ins are saved on this computer and
+        count as real attendance: on the event page, and in Turnout instead of a headcount.
+      </p>
+      <p>
+        If you check people in with Luma instead, re-import the guest list afterwards: Luma’s check-in times are read too, and show as
+        “Checked in (Luma)”.
       </p>
     </>
   ),

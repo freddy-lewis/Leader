@@ -30,10 +30,12 @@ export interface LeaderEvent {
   placeCount: number
   /** How many actually turned up, counted by hand; null if not counted. */
   headcount: number | null
+  /** People checked in at the door, from Luma exports or Leader's Check-in page. */
+  checkedInCount: number
   inviteCount: number // people picked to invite (see the event's guests)
 }
 
-export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount" | "placeCount" | "headcount" | "inviteCount">
+export type NewEvent = Omit<LeaderEvent, "id" | "createdAt" | "listCount" | "registrantCount" | "placeCount" | "headcount" | "checkedInCount" | "inviteCount">
 
 /** Events stored in the SQLite database via the local API. */
 export function useEvents() {

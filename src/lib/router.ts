@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/organisations" | "/organisation"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/recycle-bin" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/checkin" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/organisations"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/recycle-bin", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/checkin", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
@@ -11,6 +11,8 @@ const EVENT_PATH = /^\/events\/([\w-]+)$/
 const EMAILS_PATH = /^\/emails\/([\w-]+)$/
 /** Smart approvals for one event: #/approvals/<event id>. */
 const APPROVALS_PATH = /^\/approvals\/([\w-]+)$/
+/** Check-in at one event: #/checkin/<event id> (#/checkin picks today's or the next). */
+const CHECKIN_PATH = /^\/checkin\/([\w-]+)$/
 /** Audience mix for one event: #/mix/<event id> (#/mix picks one). */
 const MIX_PATH = /^\/mix\/([\w-]+)$/
 /** One organisation's page: #/organisations/<company name, URL-encoded>. */
@@ -35,6 +37,8 @@ function read(): RouteState {
   if (m) return { route: "/emails", eventId: m[1], token: null }
   m = APPROVALS_PATH.exec(path)
   if (m) return { route: "/approvals", eventId: m[1], token: null }
+  m = CHECKIN_PATH.exec(path)
+  if (m) return { route: "/checkin", eventId: m[1], token: null }
   m = MIX_PATH.exec(path)
   if (m) return { route: "/mix", eventId: m[1], token: null }
   m = ORG_PATH.exec(path)
@@ -75,6 +79,8 @@ export const emailsHref = (id: string) => `#/emails/${id}`
 
 /** Smart approvals for one event. */
 export const approvalsHref = (id: string) => `#/approvals/${id}`
+/** Check-in at one event. */
+export const checkinHref = (id: string) => `#/checkin/${id}`
 /** Audience mix for one event. */
 export const mixHref = (id: string) => `#/mix/${id}`
 

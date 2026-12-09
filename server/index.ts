@@ -16,7 +16,7 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople } from "./people.ts"
+import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { dbPath } from "./db.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
@@ -34,6 +34,18 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/events\/([\w-]+)$/, ([id], body) => updateEvent(id, body)],
   ["DELETE", /^\/api\/events\/([\w-]+)$/, ([id]) => deleteEvent(id)],
   ["PUT", /^\/api\/events\/([\w-]+)\/headcount$/, ([id], body) => setHeadcount(id, body)],
+  // Check someone in at the door: { personId } → { personId, checkedInAt }. They must be registered for the event.
+  ["POST", /^\/api\/events\/([\w-]+)\/checkins$/, ([id], body) => {
+    const personId = typeof body.personId === "string" ? body.personId : ""
+    if (!personId) throw new HttpError(400, "personId is required.")
+    const checkedInAt = checkIn(id, personId)
+    if (!checkedInAt) throw new HttpError(404, "That person isn't registered for this event.")
+    return { personId, checkedInAt }
+  }],
+  ["DELETE", /^\/api\/events\/([\w-]+)\/checkins\/([\w-]+)$/, ([id, personId]) => {
+    if (!undoCheckIn(id, personId)) throw new HttpError(404, "Person not found.")
+    return { personId, checkedInAt: null }
+  }],
   ["GET", /^\/api\/events\/([\w-]+)\/guests$/, ([id]) => getInvites(id)],
   ["PUT", /^\/api\/events\/([\w-]+)\/guests$/, ([id], body) => putInvites(id, body)],
   // Guest emails (demo outbox: nothing is delivered).

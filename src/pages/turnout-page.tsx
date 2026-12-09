@@ -9,13 +9,13 @@ import { api } from "@/lib/api"
 import { parseDate, todayISO, type LeaderEvent } from "@/lib/events"
 import { TURNOUT_INFO } from "@/lib/feature-info"
 import { eventHref } from "@/lib/router"
-import { countedEvents, forecastTurnout, percent, showUpRate, typicalRate } from "@/lib/turnout"
+import { came, countedEvents, forecastTurnout, percent, showUpRate, typicalRate } from "@/lib/turnout"
 import { Stat } from "@/pages/event-detail-page"
 import { PageHeader } from "@/pages/events-page"
 
 const turnoutSeries: DotSeries[] = [
   { key: "places", label: "Had a place", color: "var(--chart-1)" },
-  { key: "came", label: "Came (headcount)", color: "var(--chart-2)" },
+  { key: "came", label: "Came", color: "var(--chart-2)" },
 ]
 
 const shortDate = (date: string) => parseDate(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
@@ -39,7 +39,7 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
       <PageHeader
         title="Turnout"
         info={TURNOUT_INFO}
-        description="How many people actually turn up, from your headcounts, and what to expect at upcoming events."
+        description="How many people actually turn up, from your headcounts or check-ins, and what to expect at upcoming events."
       />
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -119,7 +119,8 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
         <CardHeader>
           <CardTitle>Past events</CardTitle>
           <CardDescription>
-            Type your best count of people in the room; it saves when you press Enter or click away. Leave it empty if you don’t know.
+            Type your best count of people in the room; it saves when you press Enter or click away. Leave it empty if you don’t know: events
+            with check-ins use those instead.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -132,6 +133,7 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
                   <TableHead>Event</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead className="text-right">Had a place</TableHead>
+                  <TableHead className="text-right">Checked in</TableHead>
                   <TableHead className="w-32 text-right">Came (headcount)</TableHead>
                   <TableHead className="text-right">Show-up rate</TableHead>
                 </TableRow>
@@ -148,6 +150,7 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{shortDate(e.date!)}</TableCell>
                       <TableCell className="text-right tabular-nums">{e.placeCount ? e.placeCount.toLocaleString() : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{e.checkedInCount ? e.checkedInCount.toLocaleString() : "—"}</TableCell>
                       <TableCell className="py-1 text-right">
                         <HeadcountInput key={`${e.id}-${e.headcount}`} event={e} onSaved={onSaved} />
                       </TableCell>
@@ -166,7 +169,7 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
       {counted.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Places and headcounts</CardTitle>
+            <CardTitle>Places and turnout</CardTitle>
             <CardDescription>Counted past events, oldest first. The gap between the dots is the people who had a place but didn’t come.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -180,9 +183,9 @@ export function TurnoutPage({ events, loading, onSaved }: { events: LeaderEvent[
               rows={counted.map((e) => ({
                 id: e.id,
                 label: e.name,
-                sublabel: shortDate(e.date!),
                 href: eventHref(e.id),
-                values: { places: e.placeCount, came: e.headcount! },
+                sublabel: `${shortDate(e.date!)}${came(e)!.from === "check-ins" ? " · check-ins" : ""}`,
+                values: { places: e.placeCount, came: came(e)!.n },
               }))}
             />
           </CardContent>

@@ -58,6 +58,7 @@ interface ColumnMap {
   role: number
   linkedin: number
   status: number
+  checkedIn: number
   engines: number
   experience: number
   roleArea: number
@@ -82,6 +83,8 @@ export function detectColumns(header: string[]): ColumnMap {
     role: find(/job[ _-]?title/i, /designation/i, /^(?!.*best describes).*\brole\b/i, /position/i, /occupation/i, /^title$/i),
     linkedin: find(/^(what is your )?linked\s*in( profile| url)?\??$/i, /linked\s*in(?!.*compan)/i),
     status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
+    // Luma's export: when the guest was checked in at the door (empty if not).
+    checkedIn: find(/^checked[ _-]?in([ _-]?(at|time))?$/i, /^check[ _-]?in[ _-]?(at|time)$/i),
     engines: find(/engines?\b/i, /warehouses?\b/i),
     experience: find(/how long.*(working|data)/i, /\byoe\b/i, /years? of experience/i, /\bexperience\b/i),
     roleArea: find(/best describes your role/i, /role (area|category|type)/i),
@@ -149,8 +152,10 @@ function entriesFrom(listId: string, header: string[], rows: string[][], exclude
   for (const r of rows) {
     const at = (i: number) => (i >= 0 ? clean(r[i]) : "")
 
-    const status = at(c.status).toLowerCase() || "registered"
-    if (EXCLUDED_STATUSES.has(status)) continue
+    const listed = at(c.status).toLowerCase() || "registered"
+    if (EXCLUDED_STATUSES.has(listed)) continue
+    // Checked in at the door (Luma's checked_in_at) beats any approval status.
+    const status = at(c.checkedIn) ? "checked in" : listed
 
     const name = at(c.name) || [at(c.firstName), at(c.lastName)].filter(Boolean).join(" ")
     const rawEmail = at(c.email)
@@ -711,6 +716,73 @@ function setOverride(id: string, field: string, value: unknown) {
   return listPeople().find((p) => p.id === id) ?? null
 }
 
+// ---------- Check-in ----------
+
+/** The keys a person's check-ins are stored under: every email and LinkedIn, or their id if they have neither. */
+function checkinKeys(personId: string, emails: string[], linkedin: string) {
+  const keys = [...emails.map((e) => `e:${e}`), ...(linkedin ? [`l:${linkedin}`] : [])]
+  return keys.length ? keys : [`p:${personId}`]
+}
+
+/** Check someone in at an event (they must be registered for it). Returns the time. */
+export function checkIn(eventId: string, personId: string) {
+  const registered = db
+    .prepare("SELECT 1 FROM registrations r JOIN guest_lists g ON g.id = r.list_id WHERE r.person_id = ? AND g.event_id = ?")
+    .get(personId, eventId)
+  if (!registered) return null
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string }
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
+  const now = new Date().toISOString()
+  const ins = db.prepare("INSERT INTO checkins (event_id, key, checked_in_at) VALUES (?, ?, ?) ON CONFLICT (event_id, key) DO NOTHING")
+  tx(() => {
+    for (const k of checkinKeys(personId, emails, person.linkedin)) ins.run(eventId, k, now)
+  })
+  return checkedInTime(eventId, personId)
+}
+
+/** Undo a check-in made in Leader. Check-ins from a Luma export can't be undone here. */
+export function undoCheckIn(eventId: string, personId: string) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string } | undefined
+  if (!person) return false
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
+  const del = db.prepare("DELETE FROM checkins WHERE event_id = ? AND key = ?")
+  tx(() => {
+    for (const k of checkinKeys(personId, emails, person.linkedin)) del.run(eventId, k)
+  })
+  return true
+}
+
+function checkedInTime(eventId: string, personId: string) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string }
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
+  const keys = checkinKeys(personId, emails, person.linkedin)
+  const row = db
+    .prepare(`SELECT MIN(checked_in_at) AS t FROM checkins WHERE event_id = ? AND key IN (${keys.map(() => "?").join(", ")})`)
+    .get(eventId, ...keys) as { t: string | null }
+  return row.t
+}
+
+/** How many different people are checked in at each event, from Luma exports and from Leader. */
+export function checkedInCounts() {
+  const byKey = new Map<string, string>() // identity key → person id
+  for (const r of db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[]) byKey.set(`e:${r.email}`, r.person_id)
+  for (const r of db.prepare("SELECT id, linkedin FROM people").all() as { id: string; linkedin: string }[]) {
+    if (r.linkedin) byKey.set(`l:${r.linkedin}`, r.id)
+    byKey.set(`p:${r.id}`, r.id)
+  }
+  const people = new Map<string, Set<string>>()
+  const add = (eventId: string, personId: string) => people.set(eventId, (people.get(eventId) ?? new Set()).add(personId))
+  for (const r of db
+    .prepare("SELECT r.person_id, g.event_id FROM registrations r JOIN guest_lists g ON g.id = r.list_id WHERE r.status = 'checked in' AND g.event_id IS NOT NULL")
+    .all() as { person_id: string; event_id: string }[])
+    add(r.event_id, r.person_id)
+  for (const c of db.prepare("SELECT event_id, key FROM checkins").all() as { event_id: string; key: string }[]) {
+    const id = byKey.get(c.key)
+    if (id) add(c.event_id, id)
+  }
+  return new Map([...people].map(([e, s]) => [e, s.size]))
+}
+
 // ---------- Read ----------
 
 export function listPeople() {
@@ -790,11 +862,35 @@ export function listPeople() {
     p.role = overrideOf(p, "role") ?? p.role
   }
 
+  // Check-ins recorded in Leader: identity key → event id → time.
+  const checkins = new Map<string, Map<string, string>>()
+  for (const c of db.prepare("SELECT event_id, key, checked_in_at FROM checkins").all() as { event_id: string; key: string; checked_in_at: string }[])
+    checkins.set(c.key, (checkins.get(c.key) ?? new Map()).set(c.event_id, c.checked_in_at))
+  const linkedinBy = new Map(people.map((p) => [p.id, p.linkedin]))
+  const checkedInAt = (personId: string, eventId: string | null) => {
+    if (!eventId) return null
+    for (const k of checkinKeys(personId, emailsBy.get(personId) ?? [], linkedinBy.get(personId) ?? "")) {
+      const t = checkins.get(k)?.get(eventId)
+      if (t) return t
+    }
+    return null
+  }
+
   const regsBy = new Map<
     string,
-    { listId: string; fileName: string; eventId: string | null; eventName: string | null; eventDate: string | null; status: string; passes: number }[]
+    {
+      listId: string
+      fileName: string
+      eventId: string | null
+      eventName: string | null
+      eventDate: string | null
+      status: string
+      passes: number
+      checkedInAt: string | null
+    }[]
   >()
   for (const r of regs) {
+    const at = checkedInAt(r.person_id, r.event_id)
     regsBy.set(r.person_id, [
       ...(regsBy.get(r.person_id) ?? []),
       {
@@ -803,8 +899,11 @@ export function listPeople() {
         eventId: r.event_id,
         eventName: r.event_name,
         eventDate: r.event_date,
-        status: r.status,
+        // Checked in at the door in Leader counts like Luma's check-in.
+        status: at ? "checked in" : r.status,
         passes: r.passes,
+        // When they were checked in in Leader; null for Luma check-ins and everyone else.
+        checkedInAt: at,
       },
     ])
   }

@@ -24,8 +24,9 @@ export interface Registration {
   eventId: string | null
   eventName: string | null
   eventDate: string | null
-  status: string // "registered", "approved", "waitlist", …
+  status: string // "registered", "approved", "waitlist", "checked in", …
   passes: number
+  checkedInAt: string | null // when they were checked in on Leader's Check-in page; null otherwise (Luma check-ins have status "checked in")
 }
 
 export interface Person {
