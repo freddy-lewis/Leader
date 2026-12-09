@@ -161,7 +161,7 @@ export function EventDetailPage({
               <UserPlusIcon />
               {event.inviteCount > 0 ? "Edit guests" : "Add guests"}
             </Button>
-            {event.registrantCount > 0 && isUpcoming(event) && (
+            {isUpcoming(event) && (
               <Button variant="outline" size="sm" asChild>
                 <a href={checkinHref(event.id)}>
                   <ScanLineIcon />

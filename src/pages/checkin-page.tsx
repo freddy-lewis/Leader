@@ -12,7 +12,7 @@ import { api } from "@/lib/api"
 import { formatEventDate, parseDate, todayISO, type LeaderEvent } from "@/lib/events"
 import { CHECKIN_INFO } from "@/lib/feature-info"
 import type { Person } from "@/lib/people"
-import { checkinHref, eventHref } from "@/lib/router"
+import { checkinHref, emailsHref, eventHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/pages/events-page"
@@ -26,19 +26,24 @@ const isWaitlist = (s: string) => s.startsWith("waitlist")
 const monthYear = (date: string) => parseDate(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 
-/** Events you can check people in at: today's first, then upcoming (soonest first), then past (newest first). */
+/**
+ * Events you can check people in at: today's first, then upcoming (soonest first),
+ * then past ones with a guest list (newest first). Upcoming events are listed even
+ * before their guest list is imported, since Leader's own RSVPs count as guests.
+ */
 function choosable(events: LeaderEvent[]) {
   const today = todayISO()
-  const dated = events.filter((e) => e.date && e.registrantCount > 0)
+  const dated = events.filter((e) => e.date)
   return [
     ...dated.filter((e) => e.date === today),
     ...dated.filter((e) => e.date! > today).sort((a, b) => a.date!.localeCompare(b.date!)),
-    ...dated.filter((e) => e.date! < today).sort((a, b) => b.date!.localeCompare(a.date!)),
+    ...dated.filter((e) => e.date! < today && e.registrantCount > 0).sort((a, b) => b.date!.localeCompare(a.date!)),
   ]
 }
 
 interface Guest {
   person: Person
+  /** Their status in the guest list, or "rsvp" for someone who said yes on Leader's RSVP page. */
   status: string
   checkedIn: boolean
   /** When they were checked in here; null for check-ins that came from a Luma export. */
@@ -54,27 +59,35 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
   const [query, setQuery] = useState("")
   const [show, setShow] = useState<Show>("all")
   const [busy, setBusy] = useState<Set<string>>(new Set())
+  const [rsvps, setRsvps] = useState<{ personId: string; checkedInAt: string | null }[]>([])
   const search = useRef<HTMLInputElement>(null)
 
   const load = () =>
-    api<Person[]>("GET", "/people")
-      .then(setPeople)
-      .catch((e: Error) => setError(e.message))
+    Promise.all([
+      api<Person[]>("GET", "/people").then(setPeople),
+      event ? api<{ personId: string; checkedInAt: string | null }[]>("GET", `/events/${event.id}/rsvp-guests`).then(setRsvps) : null,
+    ]).catch((e: Error) => setError(e.message))
   useEffect(() => {
     void load()
-  }, [])
+  }, [event?.id])
 
   const guests = useMemo<Guest[]>(() => {
     if (!people || !event) return []
-    return people
+    const registered = people
       .filter((p) => p.registrations.some((r) => r.eventId === event.id))
       .map((p) => {
         const here = p.registrations.filter((r) => r.eventId === event.id)
         const status = here.map((r) => r.status).sort((a, b) => rank(a) - rank(b))[0]
         return { person: p, status, checkedIn: status === "checked in", at: here.find((r) => r.checkedInAt)?.checkedInAt ?? null }
       })
-      .sort((a, b) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }))
-  }, [people, event])
+    // People who said yes on Leader's RSVP page but aren't in an imported guest list.
+    const listed = new Set(registered.map((g) => g.person.id))
+    const byId = new Map(people.map((p) => [p.id, p]))
+    const rsvped = rsvps
+      .filter((r) => !listed.has(r.personId) && byId.has(r.personId))
+      .map((r) => ({ person: byId.get(r.personId)!, status: "rsvp", checkedIn: !!r.checkedInAt, at: r.checkedInAt }))
+    return [...registered, ...rsvped].sort((a, b) => a.person.name.localeCompare(b.person.name, undefined, { sensitivity: "base" }))
+  }, [people, rsvps, event])
 
   const index = useMemo(
     () => new Map(guests.map((g) => [g.person.id, buildIndex([g.person.name, ...g.person.emails, g.person.organisation, g.person.role])])),
@@ -91,6 +104,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
 
   /** Update one person's registrations here without reloading everyone. */
   function patch(personId: string, at: string | null) {
+    setRsvps((prev) => prev.map((r) => (r.personId === personId ? { ...r, checkedInAt: at } : r)))
     setPeople((prev) =>
       prev?.map((p) =>
         p.id !== personId
@@ -169,7 +183,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <p className="text-sm text-muted-foreground">{loading ? "Loading…" : eventId ? "Event not found." : "No dated event has a guest list yet."}</p>
+        <p className="text-sm text-muted-foreground">{loading ? "Loading…" : eventId ? "Event not found." : "No upcoming event, and no past event has a guest list yet."}</p>
       </div>
     )
   }
@@ -178,6 +192,29 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
 
   const pct = places ? Math.round((checkedIn / places) * 100) : 0
   const single = terms ? found.filter((g) => !g.checkedIn) : []
+  const rsvpCount = guests.filter((g) => g.status === "rsvp").length
+
+  if (!guests.length) {
+    return (
+      <div className="flex flex-col gap-4">
+        {header}
+        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">No guests for this event yet.</p>
+          <p className="mt-1">
+            Upload the Luma guest list on the{" "}
+            <a className="underline underline-offset-2" href="#/guests">
+              Guest list
+            </a>{" "}
+            page, or invite people from{" "}
+            <a className="underline underline-offset-2" href={emailsHref(event.id)}>
+              Email guests
+            </a>
+            : those who say yes show up here.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -193,6 +230,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
             <span className="text-sm text-muted-foreground">
               checked in of {places.toLocaleString()} with a place ({pct}%)
               {waitlisted > 0 && ` · ${waitlisted.toLocaleString()} waitlisted`}
+              {rsvpCount > 0 && ` · ${rsvpCount.toLocaleString()} from Leader RSVPs`}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Checked in">
@@ -238,6 +276,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{g.person.name || g.person.email || "No name"}</span>
                   {isWaitlist(g.status) && !g.checkedIn && <Badge variant="outline" className="font-normal">Waitlisted</Badge>}
+                  {g.status === "rsvp" && <Badge variant="outline" className="font-normal">RSVP’d in Leader</Badge>}
                   {g.person.tags.map((t) => (
                     <Badge key={t} variant="secondary" className="font-normal">
                       {t}

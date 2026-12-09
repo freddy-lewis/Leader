@@ -59,6 +59,7 @@ interface ColumnMap {
   linkedin: number
   status: number
   checkedIn: number
+  ticket: number
   engines: number
   experience: number
   roleArea: number
@@ -85,6 +86,8 @@ export function detectColumns(header: string[]): ColumnMap {
     status: find(/approval[ _-]?status/i, /^status$/i, /registration[ _-]?status/i),
     // Luma's export: when the guest was checked in at the door (empty if not).
     checkedIn: find(/^checked[ _-]?in([ _-]?(at|time))?$/i, /^check[ _-]?in[ _-]?(at|time)$/i),
+    // Luma's export: the link in the guest's QR code (https://luma.com/check-in/evt-…?pk=…).
+    ticket: find(/^qr[ _-]?code([ _-]?url)?$/i),
     engines: find(/engines?\b/i, /warehouses?\b/i),
     experience: find(/how long.*(working|data)/i, /\byoe\b/i, /years? of experience/i, /\bexperience\b/i),
     roleArea: find(/best describes your role/i, /role (area|category|type)/i),
@@ -122,6 +125,7 @@ interface Entry {
   organisation: string
   role: string
   status: string
+  ticket: string
   engines: string[]
   experience: string
   roleArea: string
@@ -130,6 +134,14 @@ interface Entry {
 // Engine answers that say nothing about a specific engine.
 const NON_ENGINES = new Set(["others", "other", "none", "no", "not applicable"])
 const ENGINE_SPELLING: Record<string, string> = { bigquery: "BigQuery", "presto/trino": "Presto / Trino" }
+
+/** A Luma QR link → its guest key (the pk parameter); anything else is kept as typed. */
+export function ticketId(value: string) {
+  const v = value.trim()
+  if (!v) return ""
+  const pk = /[?&]pk=([^&#\s]+)/.exec(v)
+  return pk ? decodeURIComponent(pk[1]) : v
+}
 
 /** "Databricks, Presto / Trino, Others" → ["Databricks", "Presto / Trino"] */
 function parseEngines(value: string): string[] {
@@ -180,6 +192,7 @@ function entriesFrom(listId: string, header: string[], rows: string[][], exclude
       organisation: at(c.organisation),
       role: at(c.role),
       status,
+      ticket: ticketId(at(c.ticket)),
       engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
       experience: at(c.experience),
       roleArea: at(c.roleArea),
@@ -260,7 +273,7 @@ export function rebuildPeople() {
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
-      "INSERT INTO registrations (person_id, list_id, status, passes) VALUES (?, ?, ?, ?)",
+      "INSERT INTO registrations (person_id, list_id, status, passes, ticket) VALUES (?, ?, ?, ?, ?)",
     )
 
     for (const group of groups.values()) {
@@ -287,16 +300,17 @@ export function rebuildPeople() {
       )
       for (const email of emails) insertEmail.run(email, id)
 
-      const byList = new Map<string, { status: string; passes: number }>()
+      const byList = new Map<string, { status: string; passes: number; ticket: string }>()
       for (const e of group) {
         const reg = byList.get(e.listId)
-        if (!reg) byList.set(e.listId, { status: e.status, passes: 1 })
+        if (!reg) byList.set(e.listId, { status: e.status, passes: 1, ticket: e.ticket })
         else {
           reg.passes++
           if (rank(e.status) < rank(reg.status)) reg.status = e.status
+          reg.ticket ||= e.ticket
         }
       }
-      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes)
+      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes, reg.ticket)
     }
   })
 
@@ -724,38 +738,85 @@ function checkinKeys(personId: string, emails: string[], linkedin: string) {
   return keys.length ? keys : [`p:${personId}`]
 }
 
-/** Check someone in at an event (they must be registered for it). Returns the time. */
-export function checkIn(eventId: string, personId: string) {
+/** A person's check-in keys, or null if there's no such person. */
+function keysOf(personId: string) {
+  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string } | undefined
+  if (!person) return null
+  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
+  return checkinKeys(personId, emails, person.linkedin)
+}
+
+/** Identity key (e:, l:, p:) → person id, for everyone on the master list. */
+function personByKey() {
+  const byKey = new Map<string, string>()
+  for (const r of db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[]) byKey.set(`e:${r.email}`, r.person_id)
+  for (const r of db.prepare("SELECT id, linkedin FROM people").all() as { id: string; linkedin: string }[]) {
+    if (r.linkedin) byKey.set(`l:${r.linkedin}`, r.id)
+    byKey.set(`p:${r.id}`, r.id)
+  }
+  return byKey
+}
+
+/** People who said yes on Leader's RSVP page for an event, with when they were checked in here (null if not yet). */
+export function rsvpGuests(eventId: string) {
+  const byKey = personByKey()
+  const yes = new Set<string>()
+  for (const r of db.prepare("SELECT key FROM event_rsvps WHERE event_id = ? AND answer = 'yes'").all(eventId) as { key: string }[]) {
+    const id = byKey.get(r.key)
+    if (id) yes.add(id)
+  }
+  return [...yes].map((personId) => ({ personId, checkedInAt: checkedInTime(eventId, keysOf(personId)!) }))
+}
+
+/** On the guest list: registered in an imported guest list, or said yes on Leader's RSVP page. */
+function isGuest(eventId: string, personId: string, keys: string[]) {
   const registered = db
     .prepare("SELECT 1 FROM registrations r JOIN guest_lists g ON g.id = r.list_id WHERE r.person_id = ? AND g.event_id = ?")
     .get(personId, eventId)
-  if (!registered) return null
-  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string }
-  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
-  const now = new Date().toISOString()
+  if (registered) return true
+  return !!db
+    .prepare(`SELECT 1 FROM event_rsvps WHERE event_id = ? AND answer = 'yes' AND key IN (${keys.map(() => "?").join(", ")})`)
+    .get(eventId, ...keys)
+}
+
+/** Already checked in from a Luma export (status "checked in" on their registration)? */
+function lumaCheckedIn(eventId: string, personId: string) {
+  return !!db
+    .prepare("SELECT 1 FROM registrations r JOIN guest_lists g ON g.id = r.list_id WHERE r.person_id = ? AND g.event_id = ? AND r.status = 'checked in'")
+    .get(personId, eventId)
+}
+
+/**
+ * Check someone in at an event. They must be on its guest list. Returns when they
+ * were checked in and whether they already were (scanning a ticket twice is fine),
+ * or null if they aren't a guest.
+ */
+export function checkIn(eventId: string, personId: string) {
+  const keys = keysOf(personId)
+  if (!keys || !isGuest(eventId, personId, keys)) return null
+  const before = checkedInTime(eventId, keys)
+  if (before) return { checkedInAt: before, already: true, luma: false }
+  if (lumaCheckedIn(eventId, personId)) return { checkedInAt: null, already: true, luma: true }
   const ins = db.prepare("INSERT INTO checkins (event_id, key, checked_in_at) VALUES (?, ?, ?) ON CONFLICT (event_id, key) DO NOTHING")
+  const now = new Date().toISOString()
   tx(() => {
-    for (const k of checkinKeys(personId, emails, person.linkedin)) ins.run(eventId, k, now)
+    for (const k of keys) ins.run(eventId, k, now)
   })
-  return checkedInTime(eventId, personId)
+  return { checkedInAt: now, already: false, luma: false }
 }
 
 /** Undo a check-in made in Leader. Check-ins from a Luma export can't be undone here. */
 export function undoCheckIn(eventId: string, personId: string) {
-  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string } | undefined
-  if (!person) return false
-  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
+  const keys = keysOf(personId)
+  if (!keys) return false
   const del = db.prepare("DELETE FROM checkins WHERE event_id = ? AND key = ?")
   tx(() => {
-    for (const k of checkinKeys(personId, emails, person.linkedin)) del.run(eventId, k)
+    for (const k of keys) del.run(eventId, k)
   })
   return true
 }
 
-function checkedInTime(eventId: string, personId: string) {
-  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string }
-  const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => r.email)
-  const keys = checkinKeys(personId, emails, person.linkedin)
+function checkedInTime(eventId: string, keys: string[]) {
   const row = db
     .prepare(`SELECT MIN(checked_in_at) AS t FROM checkins WHERE event_id = ? AND key IN (${keys.map(() => "?").join(", ")})`)
     .get(eventId, ...keys) as { t: string | null }
@@ -764,12 +825,7 @@ function checkedInTime(eventId: string, personId: string) {
 
 /** How many different people are checked in at each event, from Luma exports and from Leader. */
 export function checkedInCounts() {
-  const byKey = new Map<string, string>() // identity key → person id
-  for (const r of db.prepare("SELECT email, person_id FROM person_emails").all() as { email: string; person_id: string }[]) byKey.set(`e:${r.email}`, r.person_id)
-  for (const r of db.prepare("SELECT id, linkedin FROM people").all() as { id: string; linkedin: string }[]) {
-    if (r.linkedin) byKey.set(`l:${r.linkedin}`, r.id)
-    byKey.set(`p:${r.id}`, r.id)
-  }
+  const byKey = personByKey()
   const people = new Map<string, Set<string>>()
   const add = (eventId: string, personId: string) => people.set(eventId, (people.get(eventId) ?? new Set()).add(personId))
   for (const r of db
