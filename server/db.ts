@@ -277,6 +277,12 @@ const migrations: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+
+  // v15: how many people actually turned up, counted by the organiser (NULL = not counted).
+  // Used for show-up rates and turnout forecasts until check-ins are recorded.
+  `
+  ALTER TABLE events ADD COLUMN headcount INTEGER;
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

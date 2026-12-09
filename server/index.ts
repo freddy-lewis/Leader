@@ -5,6 +5,7 @@ import {
   createEvent,
   createGuestList,
   deleteEvent,
+  setHeadcount,
   deleteGuestList,
   getGuestList,
   getInvites,
@@ -32,6 +33,7 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/events$/, (_, body) => createEvent(body)],
   ["PATCH", /^\/api\/events\/([\w-]+)$/, ([id], body) => updateEvent(id, body)],
   ["DELETE", /^\/api\/events\/([\w-]+)$/, ([id]) => deleteEvent(id)],
+  ["PUT", /^\/api\/events\/([\w-]+)\/headcount$/, ([id], body) => setHeadcount(id, body)],
   ["GET", /^\/api\/events\/([\w-]+)\/guests$/, ([id]) => getInvites(id)],
   ["PUT", /^\/api\/events\/([\w-]+)\/guests$/, ([id], body) => putInvites(id, body)],
   // Guest emails (demo outbox: nothing is delivered).

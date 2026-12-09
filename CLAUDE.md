@@ -43,6 +43,8 @@ Kinds in `server/classify.ts`. Each distinct normalised value is sent once and c
 
 - **Organisations** (`src/pages/organisations-page.tsx`, `#/organisations`, under Insights; one company at `#/organisations/<name>`): computed in the browser from `/api/people`. Answers like "Student" or "Freelance" aren't organisations (`isOrganisation` in `src/lib/people.ts`). Trend compares people registered for the last 3 past events with the 3 before. Analytics' organisation charts link to the company pages; the Type column only appears once the `org` kind has been classified.
 
+- **Turnout** (`src/lib/turnout.ts`): Luma check-ins weren't used, so the organiser enters a headcount per past event (`events.headcount`, `PUT /api/events/:id/headcount {"headcount": n | null}`, the pencil on the event page's "Came (headcount)" card). Show-up rate = headcount ÷ people with a place (registered, not waitlisted: `placeCount`). Upcoming events show "Expected turnout" = places × median show-up rate of counted past events; the range is the middle half of rates with 4+ counted events, lowest to highest before that. The **Turnout** page (`src/pages/turnout-page.tsx`, `#/turnout`, under Insights between Analytics and Organisations) has the typical rate, forecasts for every upcoming event, and a table of past events where headcounts are typed in place. Pages that say someone "came" (Win-back, Scout speaker, Organisations) still mean registered and not waitlisted.
+
 ## Open threads
 
 - Check-in and Settings in the sidebar are placeholders marked "Soon".

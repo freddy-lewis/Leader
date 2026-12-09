@@ -193,3 +193,23 @@ export const ORG_SPELLINGS_INFO: FeatureInfo = {
     </>
   ),
 }
+
+export const TURNOUT_INFO: FeatureInfo = {
+  title: "Turnout",
+  body: (
+    <>
+      <p>
+        Luma check-ins weren’t used, so Leader can’t tell who actually came. Instead, add your <strong>headcount</strong> for each past
+        event: your best count of people in the room.
+      </p>
+      <p>
+        The <strong>show-up rate</strong> is the headcount out of the people who had a place (registered, not waitlisted).
+      </p>
+      <p>
+        <strong>Expected turnout</strong> for an upcoming event is its people with a place × the typical show-up rate of past events.
+        The range covers the middle half of those rates once 4 or more events are counted (the lowest to the highest before that). It
+        gets better with every headcount you add.
+      </p>
+    </>
+  ),
+}
