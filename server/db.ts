@@ -364,7 +364,7 @@ const migrations: string[] = [
   `,
 
   // v20: what each person typed at each event (organisation and job title), kept per
-  // registration for the Archives page (career history). Filled in by rebuildPeople().
+  // registration for the Career moves page (career history). Filled in by rebuildPeople().
   `
   ALTER TABLE registrations ADD COLUMN organisation TEXT NOT NULL DEFAULT '';
   ALTER TABLE registrations ADD COLUMN role TEXT NOT NULL DEFAULT '';

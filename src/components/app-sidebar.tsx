@@ -1,6 +1,5 @@
 import type { ComponentType } from "react"
 import {
-  ArchiveIcon,
   BarChart3Icon,
   Building2Icon,
   CalendarDaysIcon,
@@ -12,6 +11,7 @@ import {
   MicIcon,
   ScanLineIcon,
   SettingsIcon,
+  TrendingUpIcon,
   Trash2Icon,
   UserCheckIcon,
   UsersIcon,
@@ -55,7 +55,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Master list", icon: ContactIcon, route: "/people" },
         { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
         { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
-        { title: "Archives", icon: ArchiveIcon, route: "/archives" },
+        { title: "Career moves", icon: TrendingUpIcon, route: "/career-moves" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
       ],
     },

@@ -46,8 +46,8 @@ export const SENIORITY_INFO: FeatureInfo = {
   ),
 }
 
-export const ARCHIVES_INFO: FeatureInfo = {
-  title: "Archives",
+export const CAREER_MOVES_INFO: FeatureInfo = {
+  title: "Career moves",
   body: (
     <>
       <p>
