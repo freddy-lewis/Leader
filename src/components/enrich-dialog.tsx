@@ -1,71 +1,105 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { AlertCircleIcon, SparklesIcon, Trash2Icon } from "lucide-react"
+import { AlertCircleIcon, SparklesIcon, SquareIcon, Trash2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { api } from "@/lib/api"
-import { dollars, estimateMicro, OPT_OUT_TAG, type EnrichmentStatus } from "@/lib/enrichment"
+import {
+  announceEnrichment,
+  dollars,
+  ENRICHMENT_CHANGED,
+  ENRICHMENT_STARTED,
+  estimateMicro,
+  OPT_OUT_TAG,
+  type EnrichmentStatus,
+} from "@/lib/enrichment"
+import { href } from "@/lib/router"
 
 const TRIAL = 40
 const n = (x: number) => x.toLocaleString()
 
 /**
  * The People page's "Enrich" button: look people up with treg (current job,
- * employer, seniority, location), try it on a few first, see the cost, delete it all.
+ * employer, seniority, location), try it on a few first, see the cost, move it
+ * all to the recycle bin. Runs go on in the background: the sidebar shows progress
+ * on every page (EnrichmentProgress), and the list reloads when one ends.
  */
-export function EnrichDialog({ onChanged, className }: { onChanged: () => void; className?: string }) {
+export function EnrichDialog({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<EnrichmentStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const wasRunning = useRef(false)
+  const [confirmEmail, setConfirmEmail] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   const load = () =>
     api<EnrichmentStatus>("GET", "/enrichment").then(
       (s) => {
         setStatus(s)
         setError(null)
-        // A run just finished: refresh the people list so the new answers show.
-        if (wasRunning.current && !s.run?.running) onChanged()
-        wasRunning.current = !!s.run?.running
       },
       (e: Error) => setError(e.message),
     )
 
+  // Load on opening, and when a run ends while it's closed (so the button's label is right).
   useEffect(() => {
-    if (!open) return
     void load()
-    setConfirmDelete(false)
+    const reload = () => void load()
+    window.addEventListener(ENRICHMENT_CHANGED, reload)
+    window.addEventListener(ENRICHMENT_STARTED, reload)
+    return () => {
+      window.removeEventListener(ENRICHMENT_CHANGED, reload)
+      window.removeEventListener(ENRICHMENT_STARTED, reload)
+    }
   }, [open])
 
-  // Poll while a run is going, even with the dialog closed, so the list refreshes at the end.
+  // Follow a run closely while the dialog is open; the button label follows it more slowly.
   const running = !!status?.run?.running
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => void load(), 1500)
+    const t = setInterval(() => void load(), open ? 1500 : 5000)
     return () => clearInterval(t)
-  }, [running])
+  }, [running, open])
 
   async function start(body: Record<string, unknown>) {
+    setConfirmEmail(false)
     try {
       await api("POST", "/enrichment/run", body)
-      wasRunning.current = true
+      announceEnrichment(ENRICHMENT_STARTED)
       await load()
     } catch (err) {
       toast.error((err as Error).message)
     }
   }
 
-  async function deleteAll() {
+  async function stop() {
+    try {
+      await api("POST", "/enrichment/stop")
+      await load()
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
+
+  async function moveAllToBin() {
+    setBusy(true)
     try {
       const { deleted } = await api<{ deleted: number }>("DELETE", "/enrichment")
-      toast.success(`Deleted enriched data for ${n(deleted)} ${deleted === 1 ? "lookup" : "lookups"}`)
-      setConfirmDelete(false)
+      toast.success(
+        <span>
+          Moved enriched data for {n(deleted)} {deleted === 1 ? "lookup" : "lookups"} to the{" "}
+          <a href={href("/recycle-bin")} className="underline">
+            recycle bin
+          </a>
+          .
+        </span>,
+      )
       await load()
-      onChanged()
+      announceEnrichment(ENRICHMENT_CHANGED)
     } catch (err) {
-      toast.error(`Couldn’t delete: ${(err as Error).message}`)
+      toast.error(`Couldn’t move it: ${(err as Error).message}`)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -73,11 +107,19 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
   const run = s?.run
   const estimate = s ? Math.max(10_000, estimateMicro(s)) : 0
   const measured = !!s && (s.avgCostMicroLinkedin !== null || s.avgCostMicroEmail !== null)
-  const tried = !!s && s.found + s.missing > 0
+  const tried = !!s && (s.found + s.missing > 0 || s.avgCostMicroLinkedin !== null || s.avgCostMicroEmail !== null)
   const ceiling = s ? s.pending * s.maxCostPerPerson : 0
+  const pct = (x: number | null) => (x === null ? null : `${Math.round(x * 100)}%`)
+  const emailCost = s ? Math.max(10_000, estimateMicro(s) - estimateMicro(s, true)) : 0
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        setConfirmEmail(false)
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className={className}>
           <SparklesIcon className={running ? "animate-pulse" : undefined} />
@@ -124,10 +166,25 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
                 <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${run.total ? (run.done / run.total) * 100 : 0}%` }} />
               </div>
             )}
-            <p className="text-muted-foreground">
-              {run.running ? `Looking up ${n(run.done)} of ${n(run.total)}: ` : `Last run: `}
-              {n(run.found)} found, {n(run.missing)} not found{run.failed ? `, ${n(run.failed)} failed` : ""} · {dollars(run.spentMicro)}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-muted-foreground">
+                {run.running ? `Looking up ${n(run.done)} of ${n(run.total)}: ` : `Last run: `}
+                {n(run.found)} found, {n(run.missing)} not found{run.failed ? `, ${n(run.failed)} failed` : ""} · {dollars(run.spentMicro)}
+              </p>
+              {run.running && (
+                <Button variant="outline" size="sm" onClick={() => void stop()}>
+                  <SquareIcon />
+                  Stop
+                </Button>
+              )}
+            </div>
+            {run.running && (
+              <p className="text-xs text-muted-foreground">
+                {run.resumedAt && "Carried on after Leader restarted. "}
+                You can close this and keep using Leader: the lookups go on in the background, the sidebar shows how far they’ve got, and
+                they carry on if Leader restarts.
+              </p>
+            )}
             {run.stopped && (
               <p className="flex items-start gap-1.5 text-destructive">
                 <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
@@ -149,16 +206,38 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
                       Try {n(Math.min(TRIAL, s.pending))} people first
                     </Button>
                   )}
-                  {s.pendingLinkedin > 0 && s.pendingEmail > 0 && (
+                  {s.pendingLinkedin > 0 && (
                     <Button variant={tried ? "default" : "outline"} onClick={() => void start({ only: "linkedin" })}>
                       Enrich {n(s.pendingLinkedin)} with LinkedIn · about {dollars(Math.round(Math.max(10_000, estimateMicro(s, true))))}
                     </Button>
                   )}
-                  <Button variant={tried && s.pendingEmail === 0 ? "default" : "outline"} onClick={() => void start({})}>
-                    Enrich {s.pendingLinkedin > 0 && s.pendingEmail > 0 ? "all " : ""}
-                    {n(s.pending)} {s.pending === 1 ? "person" : "people"} · about {dollars(Math.round(estimate))}
-                  </Button>
+                  {s.pendingEmail > 0 && !confirmEmail && (
+                    <Button variant="outline" onClick={() => (s.pendingLinkedin > 0 ? void start({}) : setConfirmEmail(true))}>
+                      {s.pendingLinkedin > 0
+                        ? `Enrich all ${n(s.pending)} people · about ${dollars(Math.round(estimate))}`
+                        : `Enrich ${n(s.pendingEmail)} by email · about ${dollars(Math.round(emailCost))}`}
+                    </Button>
+                  )}
                 </div>
+                {confirmEmail && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40">
+                    <p>
+                      These {n(s.pendingEmail)} people have no LinkedIn, so they’d be looked up by email: about{" "}
+                      {dollars(Math.round(emailCost))} in all
+                      {s.avgCostMicroEmail !== null && `, ${dollars(Math.round(s.avgCostMicroEmail))} a lookup`}
+                      {pct(s.foundRateEmail) !== null && `, and so far only ${pct(s.foundRateEmail)} of email lookups found someone`}
+                      {pct(s.foundRateLinkedin) !== null && ` (${pct(s.foundRateLinkedin)} by LinkedIn)`}. Misses are charged too.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={() => void start({})}>
+                        Look them up
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmEmail(false)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {n(s.pendingLinkedin)} can be looked up by LinkedIn and {n(s.pendingEmail)} only by email. Estimates use{" "}
                   {measured ? "what lookups have cost so far" : "a rough guess until you’ve run a trial"}: email lookups cost about ten times more
@@ -177,6 +256,16 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
           </div>
         )}
 
+        {s && s.inRecycleBin > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {n(s.inRecycleBin)} {s.inRecycleBin === 1 ? "person’s results are" : "people’s results are"} in the{" "}
+            <a href={href("/recycle-bin")} className="underline" onClick={() => setOpen(false)}>
+              recycle bin
+            </a>
+            . Runs skip them so you don’t pay twice; restore them from there, or delete them for good there to look them up again.
+          </p>
+        )}
+
         <p className="text-xs text-muted-foreground">
           Tag someone “{OPT_OUT_TAG}” to keep them out. Results never replace what people typed at registration; they show as “Current job” in
           their profile.
@@ -184,22 +273,10 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
 
         {s && s.found + s.missing + s.errors > 0 && (
           <DialogFooter className="sm:justify-start">
-            {confirmDelete ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm">Delete every enriched profile? This can’t be undone.</span>
-                <Button variant="destructive" size="sm" onClick={() => void deleteAll()} disabled={running}>
-                  Delete all
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmDelete(true)} disabled={running}>
-                <Trash2Icon />
-                Delete all enriched data
-              </Button>
-            )}
+            <Button variant="ghost" size="sm" className="text-destructive" onClick={() => void moveAllToBin()} disabled={running || busy}>
+              <Trash2Icon />
+              Move all enriched data to the recycle bin
+            </Button>
           </DialogFooter>
         )}
       </DialogContent>

@@ -54,6 +54,7 @@ import { downloadCsv, toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
 import { NOT_SPECIFIED, allTags, buildFacet, countValues, enriched, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
 import { EnrichDialog } from "@/components/enrich-dialog"
+import { ENRICHMENT_CHANGED } from "@/lib/enrichment"
 import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
@@ -230,6 +231,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }])
 
   const [reloadKey, setReloadKey] = useState(0)
+  // An enrichment run finished (it goes on in the background, wherever the organiser is): show the new answers.
+  useEffect(() => {
+    const reload = () => setReloadKey((k) => k + 1)
+    window.addEventListener(ENRICHMENT_CHANGED, reload)
+    return () => window.removeEventListener(ENRICHMENT_CHANGED, reload)
+  }, [])
   useEffect(() => {
     let cancelled = false
     api<Person[]>("GET", "/people")
@@ -495,7 +502,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         {filtering && filtered.length > 0 && (
           <BulkTag ids={filtered.map((p) => p.id)} tags={tagList} onDone={() => setReloadKey((k) => k + 1)} className="ml-auto" />
         )}
-        <EnrichDialog onChanged={() => setReloadKey((k) => k + 1)} className={cn(!(filtering && filtered.length > 0) && "ml-auto")} />
+        <EnrichDialog className={cn(!(filtering && filtered.length > 0) && "ml-auto")} />
         <Button variant="outline" size="sm" onClick={exportCsv}>
           <DownloadIcon />
           Export {filtering ? "filtered" : "all"}

@@ -54,6 +54,7 @@ export function PersonEnrichment({ person, onUpdated }: { person: Person; onUpda
     try {
       await api("DELETE", `/enrichment/${person.id}`)
       onUpdated?.(await api<Person>("GET", `/people/${person.id}`))
+      toast.success("Moved their current job to the recycle bin")
     } catch (err) {
       toast.error(`Couldn’t remove it: ${(err as Error).message}`)
     } finally {
@@ -93,7 +94,7 @@ export function PersonEnrichment({ person, onUpdated }: { person: Person; onUpda
           )}
           {optedOut && (
             <p className="text-xs text-muted-foreground">
-              They’re tagged “{OPT_OUT_TAG}”, so they won’t be looked up again. Remove deletes what was found.
+              They’re tagged “{OPT_OUT_TAG}”, so they won’t be looked up again. Remove moves what was found to the recycle bin.
             </p>
           )}
           <p className="text-xs text-muted-foreground">

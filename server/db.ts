@@ -322,6 +322,46 @@ const migrations: string[] = [
     enriched_at TEXT NOT NULL
   );
   `,
+
+  // v19: enrichment in the background. The current run is saved so it carries on
+  // after Leader restarts, and deleted enrichments go to the recycle bin
+  // (one batch per delete, with its rows) instead of being lost.
+  `
+  CREATE TABLE enrichment_runs (
+    id          INTEGER PRIMARY KEY,
+    queue       TEXT NOT NULL,              -- JSON: the lookups planned, [{personId, key, body}]
+    total       INTEGER NOT NULL,
+    done        INTEGER NOT NULL DEFAULT 0,
+    found       INTEGER NOT NULL DEFAULT 0,
+    missing     INTEGER NOT NULL DEFAULT 0,
+    failed      INTEGER NOT NULL DEFAULT 0,
+    spent_micro INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT,
+    stopped     TEXT,                       -- why it stopped early, if it did
+    started_at  TEXT NOT NULL,
+    finished_at TEXT                        -- NULL while running (or cut off by a restart)
+  );
+  CREATE TABLE removed_enrichments (
+    id         TEXT PRIMARY KEY,
+    label      TEXT NOT NULL,               -- "All enriched data" or the person's name
+    removed_at TEXT NOT NULL
+  );
+  CREATE TABLE removed_enrichment_rows (
+    removed_id  TEXT NOT NULL REFERENCES removed_enrichments (id) ON DELETE CASCADE,
+    key         TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    title       TEXT NOT NULL DEFAULT '',
+    company     TEXT NOT NULL DEFAULT '',
+    seniority   TEXT NOT NULL DEFAULT '',
+    location    TEXT NOT NULL DEFAULT '',
+    linkedin    TEXT NOT NULL DEFAULT '',
+    provider    TEXT NOT NULL DEFAULT '',
+    cost_micro  INTEGER NOT NULL DEFAULT 0,
+    error       TEXT NOT NULL DEFAULT '',
+    enriched_at TEXT NOT NULL
+  );
+  CREATE INDEX removed_enrichment_rows_key ON removed_enrichment_rows (key);
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

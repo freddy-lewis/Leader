@@ -7,12 +7,17 @@ export interface EnrichmentStatus {
   pending: number
   optedOut: number
   noIdentity: number
+  /** People whose results are in the recycle bin: bulk runs skip them so they aren't paid for twice. */
+  inRecycleBin: number
   spentMicro: number
   pendingLinkedin: number
   pendingEmail: number
   /** Average cost so far per lookup, in millionths of a dollar; null until there are enough to go on. */
   avgCostMicroLinkedin: number | null
   avgCostMicroEmail: number | null
+  /** Share of lookups that found someone so far; null until there are enough to go on. */
+  foundRateLinkedin: number | null
+  foundRateEmail: number | null
   maxCostPerPerson: number
   run: {
     running: boolean
@@ -26,6 +31,8 @@ export interface EnrichmentStatus {
     stopped: string | null
     startedAt: string
     finishedAt: string | null
+    /** When it carried on after Leader restarted, if it did. */
+    resumedAt: string | null
   } | null
 }
 
@@ -46,3 +53,9 @@ export function estimateMicro(s: EnrichmentStatus, linkedinOnly = false) {
 
 export const dollars = (micro: number) =>
   micro === 0 ? "$0" : micro < 10_000 ? `$${(micro / 1e6).toFixed(4)}` : `$${(micro / 1e6).toFixed(2)}`
+
+/** Window event fired when an enrichment run starts, so the background progress strip starts watching. */
+export const ENRICHMENT_STARTED = "leader:enrichment-started"
+/** Window event fired when a run finishes or enriched data changes, so pages showing people reload them. */
+export const ENRICHMENT_CHANGED = "leader:enrichment-changed"
+export const announceEnrichment = (event: typeof ENRICHMENT_STARTED | typeof ENRICHMENT_CHANGED) => window.dispatchEvent(new Event(event))
