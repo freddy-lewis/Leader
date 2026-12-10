@@ -49,11 +49,27 @@ export interface Person {
   speakerNote: string
   tags: string[] // the organiser's own labels
   note: string // the organiser's own note
+  enrichment: Enrichment | null // current job from a people-data lookup; null if never looked up
   firstSeenAt: string
   registrations: Registration[] // oldest event first
 }
 
 export type SpeakerStatus = "asked" | "yes" | "no" | "notFit"
+
+/** A person looked up with treg: their current job, kept apart from what they typed at registration. */
+export interface Enrichment {
+  state: "found" | "missing" | "error"
+  title: string
+  company: string
+  seniority: string
+  location: string
+  linkedin: string
+  provider: string // the people-data provider that answered
+  enrichedAt: string
+}
+
+/** Found and has something to show. */
+export const enriched = (p: Person) => (p.enrichment?.state === "found" ? p.enrichment : null)
 
 /** Answers to "organisation" that aren't one: shown apart on the Organisations page. */
 const NOT_ORGANISATIONS = new Set(

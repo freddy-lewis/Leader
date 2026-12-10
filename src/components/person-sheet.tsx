@@ -12,6 +12,7 @@ import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { InfoTip } from "@/components/info-tip"
 import { PersonLabels } from "@/components/person-labels"
+import { PersonEnrichment } from "@/components/person-enrichment"
 import { ROLE_INFO, SENIORITY_INFO, type FeatureInfo } from "@/lib/feature-info"
 import { personTopics } from "@/lib/topics"
 
@@ -157,6 +158,8 @@ function PersonDetail({
         )}
 
         <PersonLabels person={p} suggestions={tagSuggestions} onUpdated={onUpdated} />
+
+        <PersonEnrichment person={p} onUpdated={onUpdated} />
 
         <div className="grid grid-cols-3 gap-2">
           <Stat icon={CalendarCheckIcon} label={total === 1 ? "Event" : "Events"} value={total} />

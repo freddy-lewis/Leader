@@ -1,11 +1,11 @@
 # Leader
 
-A local event and guest manager for community events: Vite + React web app, small Node API on SQLite (`node:sqlite`). It runs only on the organiser's own computer and nothing is hosted. The only outside service is Jev (TypeSafe), for classifying job titles. For features, stack, scripts and the API, see [README.md](README.md).
+A local event and guest manager for community events: Vite + React web app, small Node API on SQLite (`node:sqlite`). It runs only on the organiser's own computer and nothing is hosted. The outside services are Jev (TypeSafe), for classifying job titles, and treg (treg.to), for looking people up when the organiser asks. For features, stack, scripts and the API, see [README.md](README.md).
 
 ## Rules
 
 - **Never commit** `.env`, any `.csv`, or anything in `data/`. They hold the API key and guests' personal details. `.gitignore` covers them; keep it that way.
-- **Never send guest details** (names, emails, LinkedIn) to any outside service. Jev only receives job title, years in data, organisation and role area.
+- **Never send guest details** (names, emails, LinkedIn) to any outside service, with one exception: person enrichment sends treg one identifier per person (their LinkedIn URL, or one email if they have none), only when the organiser starts a run, never for anyone tagged `no-enrich`, and in the request body, never the URL. Never their name or anything from the guest list. Jev only receives job title, years in data, organisation and role area.
 - **Jev is internal.** Never name Jev (or TypeSafe) in the app's UI: labels, tooltips, info boxes and toasts say "grouped" or "automatic" instead. Code comments and these docs can name it.
 - **The organiser is excluded from the people data.** They're removed through the recycle bin (`excluded_people`) and must stay out of the master list, counts and analytics.
 - **Ask before committing or pushing.** Work on a `feat/…` branch from an up-to-date `main`, one PR per feature. Before pushing more commits to a PR branch, check the PR is still open; merged PRs need a new branch and PR. Commit messages are short and plain ("Put back buttons top left on every sub-page").
@@ -51,7 +51,10 @@ Kinds in `server/classify.ts`. Each distinct normalised value is sent once and c
 
 - **Topic demand** (`src/pages/topics-page.tsx`, `src/lib/topic-demand.ts`, `#/topics`, under Insights after Turnout): computed in the browser. Event "interests" are only the topics of events people registered for, so they can't show demand; the signals are the engines/warehouses people named on registration forms (a tool is covered when a talk title or speaker's organisation mentions it, or an event is tagged with it; "Presto / Trino" matches either name) and how topics drew. "vs nearby" = an event's registrations ÷ the median of the 4 past events closest in date (events grew a lot, so a global average flatters recent topics), averaged per topic; registrations include the waitlist. Ideas: up to 3 uncovered tools used by 10%+ of those asked, then topics at 0% or better that haven't run for 6+ months and aren't on an upcoming event.
 
+- **Person enrichment** (`server/enrich.ts`, migration v18 `enrichments`): looks people up with treg's routed `treg.people.enrich` (`POST https://treg.to/call/treg.people.enrich`, body `{linkedin_url}` or `{email}`, header `X-Treg-Token`; a miss is 200 with `output.full_name` null). Needs `TREG_TOKEN` in `.env` (`TREG_ORG` for a personal token, `TREG_MAX_COST` caps one lookup, default $0.05; `TREG_URL` points elsewhere for tests). Results (title, company, seniority, location, provider, cost) are keyed by the identity key used (`l:`/`e:`) so they survive rebuilds, kept apart from registration answers and never merged into them: people get `enrichment` (`enriched()` in `src/lib/people.ts` for a found one). Runs are background, 4 at a time: `POST /api/enrichment/run {sample?, ids?, retry?, refresh?}`, status and counts at `GET /api/enrichment`, `DELETE /api/enrichment` (all) or `/api/enrichment/:personId`. 401/403 and 402 (no balance) stop the run; errors are retried next run, misses only with `retry`. The People page's "Enrich" dialog (trial of 40, cost estimate, delete all), "Now: …" under Job title, search and CSV; the person sheet's "Current job" (Look up / Refresh / Remove). `GET /api/people/:id` returns one person.
+
 ## Open threads
 
 - Settings in the sidebar is a placeholder marked "Soon".
+- Enrichment isn't used by grouping yet: an enriched job title could fill in seniority and role for people who left the job title blank. treg's response fields are read generously (no example response was published); check them on the first real trial.
 - Win-back, Speaker Scout, Organisations and Audience mix still treat "came" as registered and not waitlisted; they could use check-ins once events have them.

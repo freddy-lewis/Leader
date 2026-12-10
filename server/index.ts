@@ -19,6 +19,7 @@ import {
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn, rsvpGuests } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { db, dbPath } from "./db.ts"
+import { deleteEnrichment, enrichmentStatus, startEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
@@ -66,6 +67,11 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PATCH", /^\/api\/guest-lists\/([\w-]+)$/, ([id], body) => updateGuestList(id, body)],
   ["DELETE", /^\/api\/guest-lists\/([\w-]+)$/, ([id]) => deleteGuestList(id)],
   ["GET", /^\/api\/people$/, () => listPeople()],
+  ["GET", /^\/api\/people\/([\w-]+)$/, ([id]) => {
+    const person = listPeople().find((p) => p.id === id)
+    if (!person) throw new HttpError(404, "Person not found.")
+    return person
+  }],
   // Removing a person moves them to the recycle bin; nothing is deleted.
   ["DELETE", /^\/api\/people\/([\w-]+)$/, ([id]) => {
     const removed = removePerson(id)
@@ -114,6 +120,11 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
   ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],
+  // Person enrichment with treg: status and counts, start a run ({ sample?, ids?, retry?, refresh? }), delete results.
+  ["GET", /^\/api\/enrichment$/, () => enrichmentStatus()],
+  ["POST", /^\/api\/enrichment\/run$/, (_, body) => startEnrichment(body)],
+  ["DELETE", /^\/api\/enrichment$/, () => deleteEnrichment()],
+  ["DELETE", /^\/api\/enrichment\/([\w-]+)$/, ([personId]) => deleteEnrichment(personId)],
   ["GET", /^\/api\/classifications\/run$/, () => runStatus() ?? { running: false }],
   // Organisation spellings merged into companies: ask Jev about likely pairs ({ "sample": n } for a dry run).
   ["POST", /^\/api\/organisations\/dedupe$/, (_, body) => startDedupe(body)],

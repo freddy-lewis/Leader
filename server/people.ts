@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { db, tx } from "./db.ts"
 import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
 import { companyNames } from "./organisations.ts"
+import { enrichmentsByKey, type Enrichment } from "./enrich.ts"
 
 /**
  * The master list of people, rebuilt from every imported guest list.
@@ -912,6 +913,14 @@ export function listPeople() {
     }
     return [...seen.values()]
   }
+  // Enriched with treg: a found answer under any identity key, else the latest miss or error.
+  const enrichments = enrichmentsByKey()
+  const enrichmentOf = (p: { id: string; linkedin: string }): Enrichment | null => {
+    const all = [...(p.linkedin ? [`l:${p.linkedin}`] : []), ...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`)]
+      .map((k) => enrichments.get(k))
+      .filter((e): e is Enrichment => !!e)
+    return all.find((e) => e.state === "found") ?? all.sort((a, b) => b.enrichedAt.localeCompare(a.enrichedAt))[0] ?? null
+  }
   // Organisation / job title kept by hand (e.g. "Keep current" in an import review) win over the latest answer.
   for (const p of people) {
     p.organisation = overrideOf(p, "organisation") ?? p.organisation
@@ -1026,6 +1035,7 @@ export function listPeople() {
     speakerNote: overrideOf(p, "speakerNote") ?? "",
     // The organiser's own labels and note.
     tags: tagsOf(p),
+    enrichment: enrichmentOf(p),
     note: overrideOf(p, "note") ?? "",
     firstSeenAt: p.first_seen_at,
     registrations: regsBy.get(p.id) ?? [],

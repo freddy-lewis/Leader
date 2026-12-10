@@ -303,6 +303,25 @@ const migrations: string[] = [
   ALTER TABLE registrations ADD COLUMN ticket TEXT NOT NULL DEFAULT '';
   CREATE INDEX registrations_ticket ON registrations (ticket) WHERE ticket != '';
   `,
+
+  // v18: people enriched with treg (current job title, employer, seniority, location),
+  // keyed by the identity key the lookup was made with (l:<slug> or e:<email>) so
+  // they survive rebuilds. Kept apart from registration answers, never merged in.
+  `
+  CREATE TABLE enrichments (
+    key         TEXT PRIMARY KEY,
+    state       TEXT NOT NULL,              -- 'found' | 'missing' | 'error'
+    title       TEXT NOT NULL DEFAULT '',
+    company     TEXT NOT NULL DEFAULT '',
+    seniority   TEXT NOT NULL DEFAULT '',
+    location    TEXT NOT NULL DEFAULT '',
+    linkedin    TEXT NOT NULL DEFAULT '',
+    provider    TEXT NOT NULL DEFAULT '',   -- which data provider treg used
+    cost_micro  INTEGER NOT NULL DEFAULT 0, -- what treg charged, in millionths of a dollar
+    error       TEXT NOT NULL DEFAULT '',
+    enriched_at TEXT NOT NULL
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }
