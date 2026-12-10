@@ -20,6 +20,7 @@ import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isP
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
+import { getSetting, putSetting } from "./settings.ts"
 import { deleteEnrichment, enrichmentStatus, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
@@ -108,6 +109,9 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
       throw new HttpError(400, (err as Error).message)
     }
   }],
+  // The organiser's settings (e.g. the ideal customer profile for scoring): { value } or { value: null }.
+  ["GET", /^\/api\/settings\/([\w-]+)$/, ([key]) => getSetting(key)],
+  ["PUT", /^\/api\/settings\/([\w-]+)$/, ([key], body) => putSetting(key, body)],
   // Career moves: what people typed at each event, next to their current job (career history).
   ["GET", /^\/api\/career-moves$/, () => listCareerMoves()],
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],

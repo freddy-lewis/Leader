@@ -1,6 +1,7 @@
 import type { ComponentType } from "react"
 import {
   BarChart3Icon,
+  BriefcaseBusinessIcon,
   Building2Icon,
   CalendarDaysIcon,
   ContactIcon,
@@ -11,6 +12,7 @@ import {
   MicIcon,
   ScanLineIcon,
   SettingsIcon,
+  TargetIcon,
   TrendingUpIcon,
   Trash2Icon,
   UserCheckIcon,
@@ -65,6 +67,13 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Guest list", icon: UsersIcon, route: "/guests" },
         { title: "Check-in", icon: ScanLineIcon, route: "/checkin" },
         { title: "Email guests", icon: MailIcon, route: "/emails" },
+      ],
+    },
+    {
+      label: "Go-to-market",
+      items: [
+        { title: "Leads", icon: TargetIcon, route: "/leads" },
+        { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
       ],
     },
     {

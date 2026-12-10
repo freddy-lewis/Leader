@@ -46,6 +46,44 @@ export const SENIORITY_INFO: FeatureInfo = {
   ),
 }
 
+export const LEADS_INFO: FeatureInfo = {
+  title: "Leads",
+  body: (
+    <>
+      <p>
+        Everyone gets a score out of 100. <strong>Fit</strong> (up to 50): seniority +15, role +15, organisation type +10 and naming one
+        of your engines +10, for each part that matches your <strong>Ideal customer</strong>. Seniority, role and organisation come from
+        their current job once they’ve been looked up.
+      </p>
+      <p>
+        <strong>Engagement</strong> (up to 50): +6 per past event they had a place at (up to 18), +6 if they’ve ever checked in, +12 if
+        they registered in the last 3 months (+6 in the last 6), +8 if they’re registered for an upcoming event, +6 if they’re speaking.
+      </p>
+      <p>
+        <strong>Hot</strong> is 65 or more, <strong>Warm</strong> 40 or more, the rest <strong>Nurture</strong>.{" "}
+        <strong>Sales-ready</strong> is Hot, or Warm with a fit of 40 or more. Everything is worked out on this computer.
+      </p>
+    </>
+  ),
+}
+
+export const ACCOUNTS_INFO: FeatureInfo = {
+  title: "Accounts",
+  body: (
+    <>
+      <p>
+        People grouped by the company they work at now (merged spellings), and scored out of 100: +10 per person whose fit is 30 or more
+        (up to 30), +10 per Manager or Executive/Founder (up to 20), +4 per past event anyone from there came to (up to 20), a fifth of
+        their best person’s score, and +10 if someone registered in the last 3 months or is coming to an upcoming event.
+      </p>
+      <p>
+        <strong>Hot</strong> is 65 or more, <strong>Warm</strong> 40 or more. Open a company to see everyone there; the best contact is
+        the person with the highest lead score. Students, freelancers and the like aren’t counted as companies.
+      </p>
+    </>
+  ),
+}
+
 export const CAREER_MOVES_INFO: FeatureInfo = {
   title: "Career moves",
   body: (
