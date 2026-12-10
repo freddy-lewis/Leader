@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+
 import { HttpError } from "./api.ts"
 import { db, tx } from "./db.ts"
 
@@ -11,7 +13,9 @@ import { db, tx } from "./db.ts"
  *   guest list or anything they typed at registration.
  * - Runs only when the organiser starts one. Anyone tagged "no-enrich" is skipped.
  * - Results are kept in `enrichments`, apart from registration answers, which
- *   they never overwrite. Delete them all with DELETE /api/enrichment.
+ *   they never overwrite. DELETE /api/enrichment moves them all to the recycle bin.
+ * - Runs go on in the background and are saved in `enrichment_runs`, so one cut
+ *   off by a restart carries on when Leader starts again.
  */
 
 const TREG_URL = (process.env.TREG_URL ?? "https://treg.to").replace(/\/+$/, "")
@@ -19,6 +23,7 @@ const TOOL = "treg.people.enrich"
 /** The most one lookup may cost, in dollars: treg tries providers cheapest first and stops before this. */
 const MAX_COST = process.env.TREG_MAX_COST ?? "0.05"
 const CONCURRENCY = 4
+const LOOKUP_TIMEOUT_MS = 90_000
 /** People with this tag (any case) are never looked up. */
 export const OPT_OUT_TAG = "no-enrich"
 
@@ -100,11 +105,16 @@ function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean }) 
   const stateByKey = new Map(
     (db.prepare("SELECT key, state FROM enrichments").all() as { key: string; state: EnrichState }[]).map((r) => [r.key, r.state]),
   )
+  // Results in the recycle bin: skipped by bulk runs so they aren't paid for twice (restore them instead).
+  const binned = new Set(
+    (db.prepare("SELECT DISTINCT key FROM removed_enrichment_rows WHERE state != 'error'").all() as { key: string }[]).map((r) => r.key),
+  )
   const wanted = opts.ids ? new Set(opts.ids) : null
 
   const pending: Candidate[] = []
   let optedOut = 0
   let noIdentity = 0
+  let inRecycleBin = 0
   for (const p of people) {
     if (wanted && !wanted.has(p.id)) continue
     const keys = [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]
@@ -126,9 +136,13 @@ function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean }) 
     const states = keys.map((k) => stateByKey.get(k)).filter(Boolean)
     const done = states.includes("found") || (states.includes("missing") && !opts.retry)
     if (done && !opts.refresh) continue
+    if (!wanted && !states.length && keys.some((k) => binned.has(k))) {
+      inRecycleBin++
+      continue
+    }
     pending.push(c)
   }
-  return { pending, optedOut, noIdentity }
+  return { pending, optedOut, noIdentity, inRecycleBin }
 }
 
 // ---------- Runs ----------
@@ -147,9 +161,48 @@ interface RunStatus {
   stopped: string | null
   startedAt: string
   finishedAt: string | null
+  /** When it carried on after Leader restarted, if it did. */
+  resumedAt: string | null
 }
 
-let run: RunStatus | null = null
+/** The run going now (or the last one since Leader started), with its row in enrichment_runs. */
+let run: (RunStatus & { id: number }) | null = null
+let abortRun: AbortController | null = null
+
+interface RunRow {
+  id: number
+  queue: string
+  total: number
+  done: number
+  found: number
+  missing: number
+  failed: number
+  spent_micro: number
+  last_error: string | null
+  stopped: string | null
+  started_at: string
+  finished_at: string | null
+}
+const fromRow = (r: RunRow): RunStatus & { id: number } => ({
+  id: r.id,
+  running: false,
+  total: r.total,
+  done: r.done,
+  found: r.found,
+  missing: r.missing,
+  failed: r.failed,
+  spentMicro: r.spent_micro,
+  lastError: r.last_error,
+  stopped: r.stopped,
+  startedAt: r.started_at,
+  finishedAt: r.finished_at,
+  resumedAt: null,
+})
+/** The last run, from the database: so "Last run" still shows after a restart. */
+function lastRun() {
+  const r = db.prepare("SELECT * FROM enrichment_runs ORDER BY id DESC LIMIT 1").get() as RunRow | undefined
+  return r ? fromRow(r) : null
+}
 
 export const enrichmentConfigured = () => !!process.env.TREG_TOKEN
 
@@ -158,14 +211,18 @@ export function enrichmentStatus() {
   const counts = Object.fromEntries(
     (db.prepare("SELECT state, COUNT(*) AS n FROM enrichments GROUP BY state").all() as { state: EnrichState; n: number }[]).map((r) => [r.state, r.n]),
   ) as Partial<Record<EnrichState, number>>
-  const { pending, optedOut, noIdentity } = candidates({ retry: false, refresh: false })
-  const { spent } = db.prepare("SELECT COALESCE(SUM(cost_micro), 0) AS spent FROM enrichments").get() as { spent: number }
+  const { pending, optedOut, noIdentity, inRecycleBin } = candidates({ retry: false, refresh: false })
+  // Lookups in the recycle bin were paid for too: they count in what's been spent and in the averages.
+  const lookups = "(SELECT key, state, cost_micro FROM enrichments UNION ALL SELECT key, state, cost_micro FROM removed_enrichment_rows)"
+  const { spent } = db.prepare(`SELECT COALESCE(SUM(cost_micro), 0) AS spent FROM ${lookups}`).get() as { spent: number }
   // What a lookup has actually cost so far, LinkedIn and email apart: email lookups go through
   // pricier providers and miss more often, and misses before a hit are billed too.
   const avg = (prefix: string) =>
     db
-      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(cost_micro), 0) AS cost FROM enrichments WHERE key LIKE ? AND state != 'error'")
-      .get(`${prefix}%`) as { n: number; cost: number }
+      .prepare(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(cost_micro), 0) AS cost, COALESCE(SUM(state = 'found'), 0) AS found FROM ${lookups} WHERE key LIKE ? AND state != 'error'`,
+      )
+      .get(`${prefix}%`) as { n: number; cost: number; found: number }
   const byLinkedin = avg("l:")
   const byEmail = avg("e:")
   const pendingLinkedin = pending.filter((c) => c.key.startsWith("l:")).length
@@ -177,14 +234,18 @@ export function enrichmentStatus() {
     pending: pending.length,
     optedOut,
     noIdentity,
+    inRecycleBin,
     spentMicro: spent,
     // Pending lookups by identifier, and the average cost of each kind so far (null until 5 have been looked up).
     pendingLinkedin,
     pendingEmail: pending.length - pendingLinkedin,
     avgCostMicroLinkedin: byLinkedin.n >= 5 ? byLinkedin.cost / byLinkedin.n : null,
     avgCostMicroEmail: byEmail.n >= 5 ? byEmail.cost / byEmail.n : null,
+    // Share of lookups that found someone, by identifier (null until 5 have been looked up).
+    foundRateLinkedin: byLinkedin.n >= 5 ? Number(byLinkedin.found) / byLinkedin.n : null,
+    foundRateEmail: byEmail.n >= 5 ? Number(byEmail.found) / byEmail.n : null,
     maxCostPerPerson: Number(MAX_COST),
-    run,
+    run: run ?? lastRun(),
   }
 }
 
@@ -203,7 +264,8 @@ async function lookUp(c: Candidate, signal: AbortSignal): Promise<{ state: Enric
         ...(process.env.TREG_ORG ? { "X-Treg-Org": process.env.TREG_ORG } : {}),
       },
       body: JSON.stringify(c.body),
-      signal,
+      // A request treg never answers would otherwise hold up the run for good.
+      signal: AbortSignal.any([signal, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)]),
     })
     const json = (await res.json().catch(() => null)) as Record<string, unknown> | null
     const meta = (json?._treg ?? {}) as Record<string, unknown>
@@ -246,20 +308,17 @@ export function startEnrichment(body: Record<string, unknown>) {
   const eligible = body.only === "linkedin" ? all.filter((c) => c.key.startsWith("l:")) : all
   const pending = sample !== null ? [...eligible].sort(() => Math.random() - 0.5).slice(0, sample) : eligible
 
-  run = {
-    running: true,
-    total: pending.length,
-    done: 0,
-    found: 0,
-    missing: 0,
-    failed: 0,
-    spentMicro: 0,
-    lastError: null,
-    stopped: null,
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-  }
-  const status = run
+  const startedAt = new Date().toISOString()
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO enrichment_runs (queue, total, started_at) VALUES (?, ?, ?)")
+    .run(JSON.stringify(pending), pending.length, startedAt)
+  run = { ...fromRow({ id: Number(lastInsertRowid), queue: "", total: pending.length, done: 0, found: 0, missing: 0, failed: 0, spent_micro: 0, last_error: null, stopped: null, started_at: startedAt, finished_at: null }), running: true }
+  execute(run, pending)
+  return run
+}
+
+/** Look up a queue of people, 4 at a time, saving results and the run's progress as it goes. */
+function execute(status: RunStatus & { id: number }, pending: Candidate[]) {
   const save = db.prepare(
     `INSERT INTO enrichments (key, state, title, company, seniority, location, linkedin, provider, cost_micro, error, enriched_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -267,7 +326,13 @@ export function startEnrichment(body: Record<string, unknown>) {
        seniority = excluded.seniority, location = excluded.location, linkedin = excluded.linkedin, provider = excluded.provider,
        cost_micro = enrichments.cost_micro + excluded.cost_micro, error = excluded.error, enriched_at = excluded.enriched_at`,
   )
+  const progress = db.prepare(
+    "UPDATE enrichment_runs SET done = ?, found = ?, missing = ?, failed = ?, spent_micro = ?, last_error = ?, stopped = ? WHERE id = ?",
+  )
+  const saveProgress = () =>
+    progress.run(status.done, status.found, status.missing, status.failed, status.spentMicro, status.lastError, status.stopped, status.id)
   const abort = new AbortController()
+  abortRun = abort
 
   void (async () => {
     const queue = [...pending]
@@ -291,44 +356,131 @@ export function startEnrichment(body: Record<string, unknown>) {
               abort.abort()
             } else if (!status.stopped) {
               status.failed++
-              status.lastError = err instanceof Error ? err.message : String(err)
+              status.lastError = err instanceof Error && err.name === "TimeoutError" ? "treg didn’t answer in time" : err instanceof Error ? err.message : String(err)
             }
           } finally {
             if (!status.stopped) status.done++
+            saveProgress()
           }
         }
       }),
     )
     status.running = false
     status.finishedAt = new Date().toISOString()
+    saveProgress()
+    db.prepare("UPDATE enrichment_runs SET finished_at = ? WHERE id = ?").run(status.finishedAt, status.id)
+    if (abortRun === abort) abortRun = null
     console.log(
       `Enrichment: ${status.found} found, ${status.missing} not found, ${status.failed} failed of ${status.total}` +
         ` ($${(status.spentMicro / 1e6).toFixed(4)})${status.stopped ? `. Stopped: ${status.stopped}` : ""}.`,
     )
   })()
-
-  return status
 }
 
-/** Delete enriched data: everyone's, or one person's (body.personId). */
+/** Stop the run going now. What's been found is kept; the next run carries on from there. */
+export function stopEnrichment() {
+  if (!run?.running) throw new HttpError(409, "No enrichment run is going.")
+  run.stopped = "You stopped it. Start again to carry on."
+  abortRun?.abort()
+  return run
+}
+
+/**
+ * Carry on with a run that Leader's restart cut off (called once at startup).
+ * Lookups made since the run started are done; the rest of its queue is looked up.
+ */
+export function resumeEnrichment() {
+  const row = db.prepare("SELECT * FROM enrichment_runs WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1").get() as RunRow | undefined
+  if (!row) return
+  const finish = (stopped: string | null) =>
+    db.prepare("UPDATE enrichment_runs SET finished_at = ?, stopped = COALESCE(?, stopped) WHERE id = ?").run(new Date().toISOString(), stopped, row.id)
+  if (row.stopped || !enrichmentConfigured()) return void finish(row.stopped ? null : "Enrichment is off: TREG_TOKEN is missing from .env.")
+  const doneKeys = new Set(
+    (db.prepare("SELECT key FROM enrichments WHERE enriched_at >= ?").all(row.started_at) as { key: string }[]).map((r) => r.key),
+  )
+  const rest = (JSON.parse(row.queue) as Candidate[]).filter((c) => !doneKeys.has(c.key))
+  if (!rest.length) return void finish(null)
+  run = { ...fromRow(row), running: true, done: row.total - rest.length, resumedAt: new Date().toISOString() }
+  console.log(`Enrichment: carrying on with the ${rest.length} lookups left from the run started ${row.started_at}.`)
+  execute(run, rest)
+}
+
+const ROW_COLUMNS = "key, state, title, company, seniority, location, linkedin, provider, cost_micro, error, enriched_at"
+
+/**
+ * Move enriched data to the recycle bin: everyone's, or one person's. Nothing is
+ * lost; restoreEnrichments() puts it back and purgeEnrichments() deletes it for good.
+ */
 export function deleteEnrichment(personId?: string) {
   if (run?.running) throw new HttpError(409, "Wait for the enrichment run to finish first.")
-  if (!personId) {
-    const { changes } = db.prepare("DELETE FROM enrichments").run()
-    return { deleted: Number(changes) }
+  let keys: string[] | null = null
+  let label = "All enriched data"
+  if (personId) {
+    const person = db.prepare("SELECT name, linkedin FROM people WHERE id = ?").get(personId) as { name: string; linkedin: string } | undefined
+    if (!person) throw new HttpError(404, "Person not found.")
+    keys = [
+      ...(db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => `e:${r.email}`),
+      ...(person.linkedin ? [`l:${person.linkedin}`] : []),
+    ]
+    label = person.name || "One person"
   }
-  const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(personId) as { linkedin: string } | undefined
-  if (!person) throw new HttpError(404, "Person not found.")
-  const keys = [
-    ...(db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(personId) as { email: string }[]).map((r) => `e:${r.email}`),
-    ...(person.linkedin ? [`l:${person.linkedin}`] : []),
-  ]
-  const del = db.prepare("DELETE FROM enrichments WHERE key = ?")
+  const removedId = randomUUID()
   let deleted = 0
   tx(() => {
-    for (const k of keys) deleted += Number(del.run(k).changes)
+    const where = keys ? `WHERE key IN (${keys.map(() => "?").join(",") || "NULL"})` : ""
+    const n = (db.prepare(`SELECT COUNT(*) AS n FROM enrichments ${where}`).get(...(keys ?? [])) as { n: number }).n
+    if (!n) return
+    db.prepare("INSERT INTO removed_enrichments (id, label, removed_at) VALUES (?, ?, ?)").run(removedId, label, new Date().toISOString())
+    db.prepare(`INSERT INTO removed_enrichment_rows (removed_id, ${ROW_COLUMNS}) SELECT ?, ${ROW_COLUMNS} FROM enrichments ${where}`).run(removedId, ...(keys ?? []))
+    deleted = Number(db.prepare(`DELETE FROM enrichments ${where}`).run(...(keys ?? [])).changes)
   })
-  return { deleted }
+  return { deleted, removedId: deleted ? removedId : null }
+}
+
+/** Enriched data in the recycle bin, most recently removed first. */
+export function listRemovedEnrichments() {
+  return (
+    db
+      .prepare(
+        `SELECT b.id, b.label, b.removed_at AS removedAt, COUNT(r.key) AS lookups,
+           COALESCE(SUM(r.state = 'found'), 0) AS found, COALESCE(SUM(r.cost_micro), 0) AS costMicro
+         FROM removed_enrichments b LEFT JOIN removed_enrichment_rows r ON r.removed_id = b.id
+         GROUP BY b.id ORDER BY b.removed_at DESC`,
+      )
+      .all() as { id: string; label: string; removedAt: string; lookups: number; found: number; costMicro: number }[]
+  ).map((r) => ({ ...r, lookups: Number(r.lookups), found: Number(r.found), costMicro: Number(r.costMicro) }))
+}
+
+/** Put enriched data back from the recycle bin. Anyone looked up again since keeps the newer answer. */
+export function restoreEnrichments(removedId: string) {
+  if (run?.running) throw new HttpError(409, "Wait for the enrichment run to finish first.")
+  if (!db.prepare("SELECT 1 FROM removed_enrichments WHERE id = ?").get(removedId)) return null
+  let restored = 0
+  let total = 0
+  tx(() => {
+    total = (db.prepare("SELECT COUNT(*) AS n FROM removed_enrichment_rows WHERE removed_id = ?").get(removedId) as { n: number }).n
+    restored = Number(
+      db
+        .prepare(`INSERT INTO enrichments (${ROW_COLUMNS}) SELECT ${ROW_COLUMNS} FROM removed_enrichment_rows WHERE removed_id = ? ORDER BY enriched_at DESC ON CONFLICT (key) DO NOTHING`)
+        .run(removedId).changes,
+    )
+    purge(removedId)
+  })
+  return { restored, kept: total - restored }
+}
+
+/** Delete enriched data in the recycle bin for good. */
+export function purgeEnrichments(removedId: string) {
+  const row = db.prepare("SELECT label FROM removed_enrichments WHERE id = ?").get(removedId) as { label: string } | undefined
+  if (!row) return null
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM removed_enrichment_rows WHERE removed_id = ?").get(removedId) as { n: number }
+  tx(() => purge(removedId))
+  return { label: row.label, deleted: n }
+}
+
+function purge(removedId: string) {
+  db.prepare("DELETE FROM removed_enrichment_rows WHERE removed_id = ?").run(removedId) // in case foreign keys are off
+  db.prepare("DELETE FROM removed_enrichments WHERE id = ?").run(removedId)
 }
 
 /** Enrichment by identity key, for listPeople. A found answer under any key wins. */

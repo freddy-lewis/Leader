@@ -30,6 +30,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { EnrichmentProgress } from "@/components/enrichment-progress"
 import { href, type Route } from "@/lib/router"
 
 interface NavItem {
@@ -113,6 +114,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
 
       <SidebarFooter>
         <SidebarMenu>
+          <EnrichmentProgress />
           <NavLink item={{ title: "Settings", icon: SettingsIcon }} active={false} />
         </SidebarMenu>
       </SidebarFooter>

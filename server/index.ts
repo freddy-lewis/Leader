@@ -19,7 +19,7 @@ import {
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn, rsvpGuests } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { db, dbPath } from "./db.ts"
-import { deleteEnrichment, enrichmentStatus, startEnrichment } from "./enrich.ts"
+import { deleteEnrichment, enrichmentStatus, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
@@ -117,12 +117,26 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
     if (!purged) throw new HttpError(404, "Not in the recycle bin.")
     return purged
   }],
+  // Enriched data in the recycle bin: list, restore, delete for good.
+  ["GET", /^\/api\/recycle-bin\/enrichment$/, () => listRemovedEnrichments()],
+  ["POST", /^\/api\/recycle-bin\/enrichment\/([\w-]+)\/restore$/, ([id]) => {
+    const r = restoreEnrichments(id)
+    if (!r) throw new HttpError(404, "Not in the recycle bin.")
+    return r
+  }],
+  ["DELETE", /^\/api\/recycle-bin\/enrichment\/([\w-]+)$/, ([id]) => {
+    const r = purgeEnrichments(id)
+    if (!r) throw new HttpError(404, "Not in the recycle bin.")
+    return r
+  }],
   ["GET", /^\/api\/classifications$/, (_, __, q) => listClassifications(parseKind(q.get("kind")))],
   ["PATCH", /^\/api\/classifications$/, (_, body) => overrideClassification(body)],
   ["POST", /^\/api\/classifications\/run$/, (_, body) => startRun(body)],
-  // Person enrichment with treg: status and counts, start a run ({ sample?, ids?, retry?, refresh? }), delete results.
+  // Person enrichment with treg: status and counts, start a run ({ sample?, ids?, retry?, refresh?, only? }) or stop it,
+  // move results to the recycle bin (all, or one person's).
   ["GET", /^\/api\/enrichment$/, () => enrichmentStatus()],
   ["POST", /^\/api\/enrichment\/run$/, (_, body) => startEnrichment(body)],
+  ["POST", /^\/api\/enrichment\/stop$/, () => stopEnrichment()],
   ["DELETE", /^\/api\/enrichment$/, () => deleteEnrichment()],
   ["DELETE", /^\/api\/enrichment\/([\w-]+)$/, ([personId]) => deleteEnrichment(personId)],
   ["GET", /^\/api\/classifications\/run$/, () => runStatus() ?? { running: false }],
@@ -185,4 +199,5 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Leader API on http://${HOST}:${PORT} (database: ${dbPath})`)
+  resumeEnrichment() // an enrichment run a restart cut off carries on
 })

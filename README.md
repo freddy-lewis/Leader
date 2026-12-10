@@ -81,7 +81,11 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | PUT | `/api/events/:id/headcount` | How many people turned up, counted by hand: `{ headcount }` (a whole number, or `null` to clear) |
 | GET | `/api/enrichment` | Person enrichment: counts, cost so far and the current run |
 | POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh?, only?: "linkedin" }` |
-| DELETE | `/api/enrichment` | Delete all enriched data (`/api/enrichment/:personId` for one person) |
+| POST | `/api/enrichment/stop` | Stop the enrichment run going now |
+| DELETE | `/api/enrichment` | Move all enriched data to the recycle bin (`/api/enrichment/:personId` for one person) |
+| GET | `/api/recycle-bin/enrichment` | Enriched data in the recycle bin |
+| POST | `/api/recycle-bin/enrichment/:id/restore` | Put enriched data back (newer lookups are kept) |
+| DELETE | `/api/recycle-bin/enrichment/:id` | Delete enriched data in the recycle bin for good |
 | GET | `/api/people/:id` | One person |
 | POST | `/api/events/:id/checkins` | Check someone in at the door: `{ personId }` → `{ personId, name, checkedInAt, already, luma }` |
 | GET | `/api/events/:id/rsvp-guests` | People who said yes on Leader's RSVP page, with their check-in time |
