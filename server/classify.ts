@@ -159,13 +159,8 @@ function distinctValues(kind: Kind) {
     counts.set(input, c)
   }
   if (kind === "role" || kind === "roleGroup") {
-    // Current job titles from enrichment, for people their registration title doesn't place
-    // (none given, or "Unclear"): Leader falls back on these. Only the title is sent.
-    const placed = new Set(
-      (db.prepare("SELECT input FROM classifications WHERE kind = ? AND label != 'Unclear' AND (source = 'manual' OR confidence >= ?)").all(kind, MIN_CONFIDENCE) as { input: string }[]).map((r) => r.input),
-    )
-    for (const { role, title } of enrichedTitles()) {
-      if (role && placed.has(normalise(role))) continue
+    // Current job titles from enrichment: they decide seniority and role when they can be placed. Only the title is sent.
+    for (const { title } of enrichedTitles()) {
       const input = normalise(title)
       if (!input) continue
       const c = counts.get(input) ?? { input, example: title.trim(), state: { job_title: title.trim() }, people: 0 }
@@ -176,7 +171,7 @@ function distinctValues(kind: Kind) {
   return [...counts.values()]
 }
 
-/** Each person's registration job title and their enriched current one, for people enrichment found with a title. */
+/** Each person's enriched current job title, for people enrichment found with one. */
 function enrichedTitles() {
   return db
     .prepare(

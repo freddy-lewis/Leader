@@ -1009,12 +1009,12 @@ export function listPeople() {
   }
 
   /**
-   * Their current job title from enrichment fills in seniority and role when the
-   * registration answers don't place them (no title, or "Unclear"). It's grouped
-   * like any job title (same `role` / `roleGroup` cache); a hand-set value still wins.
+   * Their current job title from enrichment decides seniority and role whenever it
+   * can be placed: it's newer than anything typed at registration. It's grouped like
+   * any job title (same `role` / `roleGroup` cache). Registration answers are the
+   * fallback, and a value set by hand still wins.
    */
-  const enrichedGroup = (kind: "role" | "roleGroup", fromRegistration: string | null, e: Enrichment | null) => {
-    if (fromRegistration && fromRegistration !== "Unclear") return null
+  const enrichedGroup = (kind: "role" | "roleGroup", e: Enrichment | null) => {
     const g = e?.state === "found" && e.title ? groupOf(kind, e.title) : null
     return g && g !== "Unclear" ? g : null
   }
@@ -1025,8 +1025,8 @@ export function listPeople() {
     const enrichment = enrichmentOf(p)
     const autoSen = autoSeniority(p)
     const autoRole = groupOf("roleGroup", p.role)
-    const senFromJob = enrichedGroup("role", autoSen, enrichment)
-    const roleFromJob = enrichedGroup("roleGroup", autoRole, enrichment)
+    const senFromJob = enrichedGroup("role", enrichment)
+    const roleFromJob = enrichedGroup("roleGroup", enrichment)
     return {
       id: p.id,
       name: p.name,
