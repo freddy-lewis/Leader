@@ -15,7 +15,8 @@ export const ROLE_INFO: FeatureInfo = {
         <strong>Software engineering</strong>. Their exact title is under Job title.
       </p>
       <p>
-        When their registration gives no job title or one too vague to place, their current job title from enrichment is used instead.
+        Once someone’s current job has been looked up (Enrich), their current job title decides their role. What they typed at
+        registration is only used when there’s no current title or it’s too vague to place.
       </p>
       <p>
         <strong>Unclear</strong> means the title was too vague to place. Change anyone’s role from their panel; your choice is never
@@ -33,7 +34,10 @@ export const SENIORITY_INFO: FeatureInfo = {
         How senior someone is, judged from their job title, years in data, organisation and role area together: Student, Engineer,
         Senior/Lead engineer, Manager, Executive/Founder, Product/DevRel or Non-technical.
       </p>
-      <p>When those answers don’t place them, their current job title from enrichment is used instead.</p>
+      <p>
+        Once someone’s current job has been looked up (Enrich), their current job title decides instead. Registration answers are only
+        used when there’s no current title or it’s too vague to place.
+      </p>
       <p>
         <strong>Unclear</strong> means there wasn’t enough to go on. Set anyone’s seniority by hand from their panel; your choice is
         never overwritten.
