@@ -267,8 +267,8 @@ export function EnrichDialog({ className }: { className?: string }) {
         )}
 
         <p className="text-xs text-muted-foreground">
-          Tag someone “{OPT_OUT_TAG}” to keep them out. A current job title decides the person’s seniority and role everywhere; what they typed at
-          registration is kept and shown in their profile under “Current job”.
+          Tag someone “{OPT_OUT_TAG}” to keep them out. Once someone is found, their current job title and employer are what Leader shows and groups by
+          everywhere; what they typed at registration is kept in their profile.
         </p>
 
         {s && s.found + s.missing + s.errors > 0 && (

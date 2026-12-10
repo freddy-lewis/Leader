@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 import {
+  ArchiveIcon,
   BarChart3Icon,
   Building2Icon,
   CalendarDaysIcon,
@@ -12,7 +13,7 @@ import {
   ScanLineIcon,
   SettingsIcon,
   Trash2Icon,
-  UsersRoundIcon,
+  UserCheckIcon,
   UsersIcon,
 } from "lucide-react"
 
@@ -54,6 +55,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Master list", icon: ContactIcon, route: "/people" },
         { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
         { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
+        { title: "Archives", icon: ArchiveIcon, route: "/archives" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
       ],
     },
@@ -70,7 +72,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Analytics", icon: BarChart3Icon, route: "/analytics" },
         { title: "Audience mix", icon: PieChartIcon, route: "/mix" },
-        { title: "Turnout", icon: UsersRoundIcon, route: "/turnout" },
+        { title: "Turnout", icon: UserCheckIcon, route: "/turnout" },
         { title: "Topic demand", icon: LightbulbIcon, route: "/topics" },
         { title: "Organisations", icon: Building2Icon, route: "/organisations" },
       ],

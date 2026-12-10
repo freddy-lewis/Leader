@@ -1,6 +1,7 @@
 import { choice, TypeSafeClient } from "@typesafe-ai/sdk"
 
 import { HttpError } from "./api.ts"
+import { currentJobs, currentProfiles } from "./current-jobs.ts"
 import { db } from "./db.ts"
 
 /**
@@ -146,7 +147,12 @@ function distinctValues(kind: Kind) {
   }
   const field = KINDS[kind].field
   const counts = new Map<string, { input: string; example: string; state: Record<string, string>; people: number }>()
-  for (const { value } of db.prepare(`SELECT ${field} AS value FROM people WHERE ${field} != ''`).all() as { value: string }[]) {
+  // Organisations: where people work now (their enriched employer once looked up), as the lists show them.
+  const values =
+    kind === "org"
+      ? currentProfiles().map((p) => ({ value: p.organisation })).filter((v) => v.value)
+      : (db.prepare(`SELECT ${field} AS value FROM people WHERE ${field} != ''`).all() as { value: string }[])
+  for (const { value } of values) {
     const input = normalise(value)
     if (!input) continue
     const c = counts.get(input) ?? {
@@ -160,7 +166,7 @@ function distinctValues(kind: Kind) {
   }
   if (kind === "role" || kind === "roleGroup") {
     // Current job titles from enrichment: they decide seniority and role when they can be placed. Only the title is sent.
-    for (const { title } of enrichedTitles()) {
+    for (const { title } of currentJobs().values()) {
       const input = normalise(title)
       if (!input) continue
       const c = counts.get(input) ?? { input, example: title.trim(), state: { job_title: title.trim() }, people: 0 }
@@ -169,19 +175,6 @@ function distinctValues(kind: Kind) {
     }
   }
   return [...counts.values()]
-}
-
-/** Each person's enriched current job title, for people enrichment found with one. */
-function enrichedTitles() {
-  return db
-    .prepare(
-      `SELECT p.id, p.role, e.title FROM people p JOIN enrichments e ON e.key = 'l:' || p.linkedin
-         WHERE p.linkedin != '' AND e.state = 'found' AND e.title != ''
-       UNION
-       SELECT p.id, p.role, e.title FROM people p JOIN person_emails pe ON pe.person_id = p.id JOIN enrichments e ON e.key = 'e:' || pe.email
-         WHERE e.state = 'found' AND e.title != ''`,
-    )
-    .all() as { id: string; role: string; title: string }[]
 }
 
 // ---------- Runs ----------

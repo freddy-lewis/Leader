@@ -78,7 +78,7 @@ function findTalks(people: Person[], events: LeaderEvent[]) {
   for (const e of events) {
     for (const s of e.speakers) {
       let found = byName.get(nameKey(s.name)) ?? []
-      if (found.length > 1) found = found.filter((p) => s.organisation && facetKey(p.organisation) === facetKey(s.organisation))
+      if (found.length > 1) found = found.filter((p) => s.organisation && [p.organisation, p.registeredOrganisation].some((o) => facetKey(o) === facetKey(s.organisation)))
       const person = found.length === 1 ? found[0] : null
       all.push({ event: e, talk: s.talk, speaker: s, person })
       if (!person) continue

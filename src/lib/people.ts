@@ -35,9 +35,11 @@ export interface Person {
   email: string // most recently used
   emails: string[] // every email they've registered with
   linkedin: string // profile URL, or ""
-  organisation: string // as they typed it
+  organisation: string // where they work now (enriched employer once looked up), else as they typed it at registration
   company: string // organisation merged with its other spellings ("IBM India Pvt Ltd" → "IBM"); "" when none given
-  role: string
+  role: string // job title: their current one (enriched) once looked up, else as typed at registration
+  registeredOrganisation: string // what they typed at registration (most recent)
+  registeredRole: string // likewise, the job title
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
   seniorityManual: boolean // true when seniority was set by hand for this person

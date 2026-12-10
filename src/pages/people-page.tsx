@@ -118,9 +118,10 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
     header: "Organisation",
     accessorFn: (p) => p.organisation,
     sortingFn: (a, b) => textSort(a.original.organisation, b.original.organisation),
-    cell: ({ getValue }) => {
-      const v = getValue<string>()
-      return v ? <span title={v} className="inline-block max-w-72 truncate align-bottom">{v}</span> : <Empty />
+    cell: ({ row: { original: p } }) => {
+      const v = p.organisation
+      const tip = p.registeredOrganisation && p.registeredOrganisation !== v ? `${v} (at registration: ${p.registeredOrganisation})` : v
+      return v ? <span title={tip} className="inline-block max-w-72 truncate align-bottom">{v}</span> : <Empty />
     },
   },
   {
@@ -130,19 +131,13 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
     sortingFn: (a, b) => textSort(a.original.role, b.original.role),
     cell: ({ row: { original: p } }) => {
       const v = p.role
-      // Their current job from enrichment, when it says something the registration doesn't.
-      const e = enriched(p)
-      const now = e && [e.title, e.company].filter(Boolean).join(" at ")
-      const showNow = !!now && e!.title.trim().toLowerCase() !== v.trim().toLowerCase()
-      return (
-        <div className="flex flex-col">
-          {v ? <span title={v} className="inline-block max-w-64 truncate align-bottom">{v}</span> : <Empty />}
-          {showNow && (
-            <span title={`Current job (looked up): ${now}`} className="inline-block max-w-64 truncate text-xs text-muted-foreground">
-              Now: {now}
-            </span>
-          )}
-        </div>
+      const tip = p.registeredRole && p.registeredRole !== v ? `${v} (at registration: ${p.registeredRole})` : v
+      return v ? (
+        <span title={tip} className="inline-block max-w-64 truncate align-bottom">
+          {v}
+        </span>
+      ) : (
+        <Empty />
       )
     },
   },
@@ -251,7 +246,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Search covers name, every email, organisation, role, LinkedIn handle, tags and note.
   const searchIndex = useMemo(
-    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, ""), ...p.tags, p.note, enriched(p)?.title ?? "", enriched(p)?.company ?? ""])])),
+    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, ""), ...p.tags, p.note, p.registeredOrganisation, p.registeredRole])])),
     [all],
   )
   const tagList = useMemo(() => allTags(all), [all])
@@ -377,12 +372,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.orgType ?? "",
       p.tags.join("; "),
       p.note,
-      enriched(p)?.title ?? "",
-      enriched(p)?.company ?? "",
+      p.registeredOrganisation,
+      p.registeredRole,
       enriched(p)?.location ?? "",
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note", "current_title", "current_company", "current_location"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note", "organisation_at_registration", "role_at_registration", "location"],
       rows,
     )
     downloadCsv("people.csv", csv)

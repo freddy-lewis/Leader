@@ -2,6 +2,7 @@ import { noul } from "@typesafe-ai/sdk"
 
 import { HttpError } from "./api.ts"
 import { KINDS, classifyNewValues, getClient, normalise } from "./classify.ts"
+import { currentProfiles } from "./current-jobs.ts"
 import { db, tx } from "./db.ts"
 
 /**
@@ -62,10 +63,10 @@ interface Group {
   people: number
 }
 
-/** Every organisation name in use: normalised name → spelling counts. */
+/** Every organisation name in use (where people work now, once enriched): normalised name → spelling counts. */
 function namesInUse() {
   const names = new Map<string, Map<string, number>>()
-  for (const { organisation } of db.prepare("SELECT organisation FROM people WHERE organisation != ''").all() as { organisation: string }[]) {
+  for (const { organisation } of currentProfiles().filter((p) => p.organisation)) {
     const n = normalise(organisation)
     if (!n) continue
     const spellings = names.get(n) ?? new Map<string, number>()

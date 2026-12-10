@@ -83,6 +83,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh?, only?: "linkedin" }` |
 | POST | `/api/enrichment/stop` | Stop the enrichment run going now |
 | DELETE | `/api/enrichment` | Move all enriched data to the recycle bin (`/api/enrichment/:personId` for one person) |
+| GET | `/api/archives` | Each person's answers at every event next to their current job (career history) |
 | GET | `/api/recycle-bin/enrichment` | Enriched data in the recycle bin |
 | POST | `/api/recycle-bin/enrichment/:id/restore` | Put enriched data back (newer lookups are kept) |
 | DELETE | `/api/recycle-bin/enrichment/:id` | Delete enriched data in the recycle bin for good |
