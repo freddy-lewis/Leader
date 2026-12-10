@@ -369,6 +369,16 @@ const migrations: string[] = [
   ALTER TABLE registrations ADD COLUMN organisation TEXT NOT NULL DEFAULT '';
   ALTER TABLE registrations ADD COLUMN role TEXT NOT NULL DEFAULT '';
   `,
+
+  // v21: the organiser's own settings, as JSON per key (e.g. 'icp': the ideal customer
+  // profile that lead and account scoring use).
+  `
+  CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }
