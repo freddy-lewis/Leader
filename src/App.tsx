@@ -16,6 +16,7 @@ import { EventDetailPage } from "@/pages/event-detail-page"
 import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
 import { RecycleBinPage } from "@/pages/recycle-bin-page"
+import { ArchivesPage } from "@/pages/archives-page"
 import { WinBackPage } from "@/pages/win-back-page"
 import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
@@ -38,6 +39,7 @@ const TITLES: Record<Route, string> = {
   "/people": "People",
   "/win-back": "Win-back",
   "/speakers": "Speaker Scout",
+  "/archives": "Archives",
   "/approvals": "Smart approvals",
   "/mix": "Audience mix",
   "/checkin": "Check-in",
@@ -121,6 +123,7 @@ export default function App() {
             {route === "/people" && <PeoplePage events={events} />}
             {route === "/win-back" && <WinBackPage events={events} />}
             {route === "/speakers" && <SpeakersPage events={events} />}
+            {route === "/archives" && <ArchivesPage />}
             {route === "/checkin" && <CheckinPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} onChanged={reload} />}
             {route === "/mix" && <AudienceMixPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} />}
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}

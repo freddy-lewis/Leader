@@ -87,9 +87,9 @@ export function PersonEnrichment({ person, onUpdated }: { person: Person; onUpda
             </p>
           )}
           {e.seniority && <p className="text-muted-foreground">Seniority: {e.seniority}</p>}
-          {(differs(e.company, person.organisation) || differs(e.title, person.role)) && (
+          {(differs(e.company, person.registeredOrganisation) || differs(e.title, person.registeredRole)) && (
             <p className="text-xs text-muted-foreground">
-              At registration: {[person.role, person.organisation].filter(Boolean).join(" at ") || "not given"}
+              At registration: {[person.registeredRole, person.registeredOrganisation].filter(Boolean).join(" at ") || "not given"}
             </p>
           )}
           {optedOut && (

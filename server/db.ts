@@ -362,6 +362,13 @@ const migrations: string[] = [
   );
   CREATE INDEX removed_enrichment_rows_key ON removed_enrichment_rows (key);
   `,
+
+  // v20: what each person typed at each event (organisation and job title), kept per
+  // registration for the Archives page (career history). Filled in by rebuildPeople().
+  `
+  ALTER TABLE registrations ADD COLUMN organisation TEXT NOT NULL DEFAULT '';
+  ALTER TABLE registrations ADD COLUMN role TEXT NOT NULL DEFAULT '';
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

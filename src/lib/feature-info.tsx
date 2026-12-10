@@ -46,6 +46,24 @@ export const SENIORITY_INFO: FeatureInfo = {
   ),
 }
 
+export const ARCHIVES_INFO: FeatureInfo = {
+  title: "Archives",
+  body: (
+    <>
+      <p>
+        The older data: the organisation and job title each person typed at every event they registered for, oldest first, with
+        repeats folded together. Next to it, their current job once they’ve been looked up with Enrich.
+      </p>
+      <p>
+        <strong>New employer</strong> and <strong>New job title</strong> compare their current job with their last registration
+        (different spellings of one company count as the same). <strong>Moved up</strong> compares the seniority of the two job
+        titles: Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder. <strong>Changed between your events</strong> means
+        their own answers changed from one registration to the next.
+      </p>
+    </>
+  ),
+}
+
 export const WIN_BACK_INFO: FeatureInfo = {
   title: "Win-back",
   body: (
@@ -193,7 +211,10 @@ export const ORG_SPELLINGS_INFO: FeatureInfo = {
   title: "Written as",
   body: (
     <>
-      <p>How people typed this organisation, merged into one. The most common spelling is used as its name.</p>
+      <p>
+        The ways this organisation is written, merged into one: as people typed it, or as their current employer (once they’ve been
+        looked up with Enrich). The most common spelling is used as its name.
+      </p>
       <p>
         If one of them is really a different organisation, hover it and choose <strong>Not the same</strong>. It becomes its own
         organisation, and that choice is kept through re-imports.

@@ -274,7 +274,7 @@ export function rebuildPeople() {
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
-      "INSERT INTO registrations (person_id, list_id, status, passes, ticket) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO registrations (person_id, list_id, status, passes, ticket, organisation, role) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
 
     for (const group of groups.values()) {
@@ -301,17 +301,20 @@ export function rebuildPeople() {
       )
       for (const email of emails) insertEmail.run(email, id)
 
-      const byList = new Map<string, { status: string; passes: number; ticket: string }>()
+      const byList = new Map<string, { status: string; passes: number; ticket: string; organisation: string; role: string }>()
       for (const e of group) {
         const reg = byList.get(e.listId)
-        if (!reg) byList.set(e.listId, { status: e.status, passes: 1, ticket: e.ticket })
+        if (!reg) byList.set(e.listId, { status: e.status, passes: 1, ticket: e.ticket, organisation: e.organisation, role: e.role })
         else {
           reg.passes++
           if (rank(e.status) < rank(reg.status)) reg.status = e.status
           reg.ticket ||= e.ticket
+          // What they typed on this list (the last answer given, for several passes).
+          reg.organisation = e.organisation || reg.organisation
+          reg.role = e.role || reg.role
         }
       }
-      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes, reg.ticket)
+      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes, reg.ticket, reg.organisation, reg.role)
     }
   })
 
@@ -550,10 +553,12 @@ export function previewImport(header: string[], rows: string[][], eventDate: str
       if (ids.length > 1) merging++
       const p = byId.get(ids[0])!
       if (thisDate >= latest(p)) {
+        // Compared with what they typed before (not their enriched current job, which an import never changes).
         for (const field of ["organisation", "role"] as const) {
           const next = incoming[field]
-          if (next && p[field] && !sameText(next, p[field])) {
-            changes.push({ personId: p.id, name: p.name || incoming.name, field, current: p[field], incoming: next })
+          const before = field === "organisation" ? p.registeredOrganisation : p.registeredRole
+          if (next && before && !sameText(next, before)) {
+            changes.push({ personId: p.id, name: p.name || incoming.name, field, current: before, incoming: next })
           }
         }
       }
@@ -600,7 +605,8 @@ export function applyReview(review: unknown) {
     const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
     const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
     for (const k of keep) {
-      const value = current.get(k.personId)?.[k.field as "organisation" | "role"]
+      const person = current.get(k.personId)
+      const value = k.field === "organisation" ? person?.registeredOrganisation : person?.registeredRole
       if (!value) continue
       for (const key of keys.get(k.personId) ?? []) {
         del.run(key, k.field)
@@ -1027,14 +1033,21 @@ export function listPeople() {
     const autoRole = groupOf("roleGroup", p.role)
     const senFromJob = enrichedGroup("role", enrichment)
     const roleFromJob = enrichedGroup("roleGroup", enrichment)
+    // Where they work now and as what, once enrichment found them; otherwise what they typed at registration.
+    const current = enrichment?.state === "found" ? enrichment : null
+    const organisation = current?.company || p.organisation
+    const role = current?.title || p.role
     return {
       id: p.id,
       name: p.name,
       email: p.email,
       emails: emailsBy.get(p.id) ?? [],
       linkedin: p.linkedin ? `https://www.linkedin.com/in/${p.linkedin}` : "",
-      organisation: p.organisation,
-      role: p.role,
+      organisation,
+      role,
+      // What they typed at registration (most recent), kept for their profile.
+      registeredOrganisation: p.organisation,
+      registeredRole: p.role,
       engines: JSON.parse(p.engines) as string[],
       experience: p.experience,
       roleArea: p.role_area,
@@ -1046,10 +1059,10 @@ export function listPeople() {
       roleGroup: overrideOf(p, "roleGroup") ?? roleFromJob ?? autoRole,
       roleGroupManual: overrideOf(p, "roleGroup") !== null,
       roleGroupFromEnrichment: overrideOf(p, "roleGroup") === null && roleFromJob !== null,
-      orgType: groupOf("org", p.organisation),
-      orgTypeManual: !!p.organisation && manualOrg.has(normalise(p.organisation)),
+      orgType: groupOf("org", organisation),
+      orgTypeManual: !!organisation && manualOrg.has(normalise(organisation)),
       // Organisation merged with its other spellings (see organisations.ts); "" when none given.
-      company: p.organisation ? (companies.get(normalise(p.organisation)) ?? p.organisation.trim()) : "",
+      company: organisation ? (companies.get(normalise(organisation)) ?? organisation.trim()) : "",
       // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
       speakerStatus: overrideOf(p, "speakerStatus"),
       speakerNote: overrideOf(p, "speakerNote") ?? "",
