@@ -5,7 +5,7 @@ import { AlertCircleIcon, SparklesIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { api } from "@/lib/api"
-import { dollars, OPT_OUT_TAG, TYPICAL_COST, type EnrichmentStatus } from "@/lib/enrichment"
+import { dollars, estimateMicro, OPT_OUT_TAG, type EnrichmentStatus } from "@/lib/enrichment"
 
 const TRIAL = 40
 const n = (x: number) => x.toLocaleString()
@@ -71,9 +71,9 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
 
   const s = status
   const run = s?.run
-  const looked = s ? s.found + s.missing : 0
-  const hitRate = looked >= 20 ? s!.found / looked : 0.7 // until there's a trial, assume most are found
-  const estimate = s ? Math.max(0.01, s.pending * hitRate * TYPICAL_COST) : 0
+  const estimate = s ? Math.max(10_000, estimateMicro(s)) : 0
+  const measured = !!s && (s.avgCostMicroLinkedin !== null || s.avgCostMicroEmail !== null)
+  const tried = !!s && s.found + s.missing > 0
   const ceiling = s ? s.pending * s.maxCostPerPerson : 0
 
   return (
@@ -143,19 +143,28 @@ export function EnrichDialog({ onChanged, className }: { onChanged: () => void; 
             {s.pending > 0 && (
               <>
                 <div className="flex flex-wrap gap-2">
-                  {s.found + s.missing === 0 && (
+                  {!tried && (
                     <Button onClick={() => void start({ sample: TRIAL })}>
                       <SparklesIcon />
                       Try {n(Math.min(TRIAL, s.pending))} people first
                     </Button>
                   )}
-                  <Button variant={s.found + s.missing === 0 ? "outline" : "default"} onClick={() => void start({})}>
-                    Enrich {n(s.pending)} {s.pending === 1 ? "person" : "people"}
+                  {s.pendingLinkedin > 0 && s.pendingEmail > 0 && (
+                    <Button variant={tried ? "default" : "outline"} onClick={() => void start({ only: "linkedin" })}>
+                      Enrich {n(s.pendingLinkedin)} with LinkedIn · about {dollars(Math.round(Math.max(10_000, estimateMicro(s, true))))}
+                    </Button>
+                  )}
+                  <Button variant={tried && s.pendingEmail === 0 ? "default" : "outline"} onClick={() => void start({})}>
+                    Enrich {s.pendingLinkedin > 0 && s.pendingEmail > 0 ? "all " : ""}
+                    {n(s.pending)} {s.pending === 1 ? "person" : "people"} · about {dollars(Math.round(estimate))}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  About {dollars(Math.round(estimate * 1e6))} for {n(s.pending)} (treg tries the cheapest sources first; most misses are free). At most{" "}
-                  {dollars(Math.round(ceiling * 1e6))}: no single lookup may cost more than ${s.maxCostPerPerson}.
+                  {n(s.pendingLinkedin)} can be looked up by LinkedIn and {n(s.pendingEmail)} only by email. Estimates use{" "}
+                  {measured ? "what lookups have cost so far" : "a rough guess until you’ve run a trial"}: email lookups cost about ten times more
+                  than LinkedIn ones and find fewer people, and a miss can still cost something. No single lookup may cost more than $
+                  {s.maxCostPerPerson} (at most {dollars(Math.round(ceiling * 1e6))} for everyone). If your treg balance runs out, the run stops;
+                  what’s found is kept and the next run carries on.
                 </p>
               </>
             )}

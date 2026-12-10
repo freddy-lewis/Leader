@@ -71,13 +71,15 @@ export function parseOutput(output: unknown) {
   const job = (o.job && typeof o.job === "object" ? o.job : o.current_position ?? o.experience) as Record<string, unknown> | undefined
   const fromJob = (...n: string[]) => (job && typeof job === "object" && !Array.isArray(job) ? first(job, ...n) : "")
   const city = [text(o.city), text(o.region ?? o.state), text(o.country)].filter(Boolean).join(", ")
-  return {
+  const fields = {
     title: first(o, "job_title", "title", "current_title", "position", "role") || fromJob("title", "job_title"),
     company: first(o, "company", "company_name", "employer", "organization", "organisation", "current_company") || fromJob("company", "company_name"),
     seniority: first(o, "seniority", "seniority_level", "job_seniority", "level"),
     location: first(o, "location", "location_name") || city,
     linkedin: first(o, "linkedin_url", "linkedin"),
   }
+  // A profile with no job and no employer (just "India", say) tells the organiser nothing: count it as not found.
+  return fields.title || fields.company ? fields : null
 }
 
 // ---------- Who to look up ----------
@@ -158,6 +160,15 @@ export function enrichmentStatus() {
   ) as Partial<Record<EnrichState, number>>
   const { pending, optedOut, noIdentity } = candidates({ retry: false, refresh: false })
   const { spent } = db.prepare("SELECT COALESCE(SUM(cost_micro), 0) AS spent FROM enrichments").get() as { spent: number }
+  // What a lookup has actually cost so far, LinkedIn and email apart: email lookups go through
+  // pricier providers and miss more often, and misses before a hit are billed too.
+  const avg = (prefix: string) =>
+    db
+      .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(cost_micro), 0) AS cost FROM enrichments WHERE key LIKE ? AND state != 'error'")
+      .get(`${prefix}%`) as { n: number; cost: number }
+  const byLinkedin = avg("l:")
+  const byEmail = avg("e:")
+  const pendingLinkedin = pending.filter((c) => c.key.startsWith("l:")).length
   return {
     configured: enrichmentConfigured(),
     found: counts.found ?? 0,
@@ -167,6 +178,11 @@ export function enrichmentStatus() {
     optedOut,
     noIdentity,
     spentMicro: spent,
+    // Pending lookups by identifier, and the average cost of each kind so far (null until 5 have been looked up).
+    pendingLinkedin,
+    pendingEmail: pending.length - pendingLinkedin,
+    avgCostMicroLinkedin: byLinkedin.n >= 5 ? byLinkedin.cost / byLinkedin.n : null,
+    avgCostMicroEmail: byEmail.n >= 5 ? byEmail.cost / byEmail.n : null,
     maxCostPerPerson: Number(MAX_COST),
     run,
   }
@@ -216,6 +232,7 @@ async function lookUp(c: Candidate, signal: AbortSignal): Promise<{ state: Enric
  * - `ids`: only these people (the person sheet's "Enrich" button)
  * - `retry`: look up people treg found nothing for last time again
  * - `refresh`: look up people already enriched again
+ * - `only: "linkedin"`: only people with a LinkedIn profile (about a tenth of the cost of email lookups)
  * Returns at once; progress is in enrichmentStatus().run.
  */
 export function startEnrichment(body: Record<string, unknown>) {
@@ -225,7 +242,9 @@ export function startEnrichment(body: Record<string, unknown>) {
   if (sample !== null && !(Number.isInteger(sample) && sample > 0)) throw new HttpError(400, "sample must be a whole number above 0.")
   const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : undefined
   const { pending: all } = candidates({ ids, retry: body.retry === true || !!ids, refresh: body.refresh === true || !!ids })
-  const pending = sample !== null ? [...all].sort(() => Math.random() - 0.5).slice(0, sample) : all
+  if (body.only !== undefined && body.only !== "linkedin") throw new HttpError(400, 'only must be "linkedin".')
+  const eligible = body.only === "linkedin" ? all.filter((c) => c.key.startsWith("l:")) : all
+  const pending = sample !== null ? [...eligible].sort(() => Math.random() - 0.5).slice(0, sample) : eligible
 
   run = {
     running: true,

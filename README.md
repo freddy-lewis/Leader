@@ -80,7 +80,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | PUT | `/api/events/:id/guests` | Replace an event's invite list: `{ guestIds }` (also accepted by `POST /api/events`) |
 | PUT | `/api/events/:id/headcount` | How many people turned up, counted by hand: `{ headcount }` (a whole number, or `null` to clear) |
 | GET | `/api/enrichment` | Person enrichment: counts, cost so far and the current run |
-| POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh? }` |
+| POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh?, only?: "linkedin" }` |
 | DELETE | `/api/enrichment` | Delete all enriched data (`/api/enrichment/:personId` for one person) |
 | GET | `/api/people/:id` | One person |
 | POST | `/api/events/:id/checkins` | Check someone in at the door: `{ personId }` → `{ personId, name, checkedInAt, already, luma }` |
