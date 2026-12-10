@@ -1008,36 +1008,57 @@ export function listPeople() {
     return fromTitle
   }
 
+  /**
+   * Their current job title from enrichment fills in seniority and role when the
+   * registration answers don't place them (no title, or "Unclear"). It's grouped
+   * like any job title (same `role` / `roleGroup` cache); a hand-set value still wins.
+   */
+  const enrichedGroup = (kind: "role" | "roleGroup", fromRegistration: string | null, e: Enrichment | null) => {
+    if (fromRegistration && fromRegistration !== "Unclear") return null
+    const g = e?.state === "found" && e.title ? groupOf(kind, e.title) : null
+    return g && g !== "Unclear" ? g : null
+  }
+
   const companies = companyNames()
 
-  return people.map((p) => ({
-    id: p.id,
-    name: p.name,
-    email: p.email,
-    emails: emailsBy.get(p.id) ?? [],
-    linkedin: p.linkedin ? `https://www.linkedin.com/in/${p.linkedin}` : "",
-    organisation: p.organisation,
-    role: p.role,
-    engines: JSON.parse(p.engines) as string[],
-    experience: p.experience,
-    roleArea: p.role_area,
-    seniority: seniorityOverride(p) ?? autoSeniority(p),
-    seniorityManual: seniorityOverride(p) !== null,
-    // Job title deduplicated into a type of work (by Jev, or by hand for this person).
-    roleGroup: overrideOf(p, "roleGroup") ?? groupOf("roleGroup", p.role),
-    roleGroupManual: overrideOf(p, "roleGroup") !== null,
-    orgType: groupOf("org", p.organisation),
-    orgTypeManual: !!p.organisation && manualOrg.has(normalise(p.organisation)),
-    // Organisation merged with its other spellings (see organisations.ts); "" when none given.
-    company: p.organisation ? (companies.get(normalise(p.organisation)) ?? p.organisation.trim()) : "",
-    // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
-    speakerStatus: overrideOf(p, "speakerStatus"),
-    speakerNote: overrideOf(p, "speakerNote") ?? "",
-    // The organiser's own labels and note.
-    tags: tagsOf(p),
-    enrichment: enrichmentOf(p),
-    note: overrideOf(p, "note") ?? "",
-    firstSeenAt: p.first_seen_at,
-    registrations: regsBy.get(p.id) ?? [],
-  }))
+  return people.map((p) => {
+    const enrichment = enrichmentOf(p)
+    const autoSen = autoSeniority(p)
+    const autoRole = groupOf("roleGroup", p.role)
+    const senFromJob = enrichedGroup("role", autoSen, enrichment)
+    const roleFromJob = enrichedGroup("roleGroup", autoRole, enrichment)
+    return {
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      emails: emailsBy.get(p.id) ?? [],
+      linkedin: p.linkedin ? `https://www.linkedin.com/in/${p.linkedin}` : "",
+      organisation: p.organisation,
+      role: p.role,
+      engines: JSON.parse(p.engines) as string[],
+      experience: p.experience,
+      roleArea: p.role_area,
+      seniority: seniorityOverride(p) ?? senFromJob ?? autoSen,
+      seniorityManual: seniorityOverride(p) !== null,
+      // True when the automatic seniority came from their enriched current job title.
+      seniorityFromEnrichment: seniorityOverride(p) === null && senFromJob !== null,
+      // Job title deduplicated into a type of work (by Jev, or by hand for this person).
+      roleGroup: overrideOf(p, "roleGroup") ?? roleFromJob ?? autoRole,
+      roleGroupManual: overrideOf(p, "roleGroup") !== null,
+      roleGroupFromEnrichment: overrideOf(p, "roleGroup") === null && roleFromJob !== null,
+      orgType: groupOf("org", p.organisation),
+      orgTypeManual: !!p.organisation && manualOrg.has(normalise(p.organisation)),
+      // Organisation merged with its other spellings (see organisations.ts); "" when none given.
+      company: p.organisation ? (companies.get(normalise(p.organisation)) ?? p.organisation.trim()) : "",
+      // Speaker scouting: 'asked' | 'yes' | 'no' | 'notFit', or null if not asked yet.
+      speakerStatus: overrideOf(p, "speakerStatus"),
+      speakerNote: overrideOf(p, "speakerNote") ?? "",
+      // The organiser's own labels and note.
+      tags: tagsOf(p),
+      enrichment,
+      note: overrideOf(p, "note") ?? "",
+      firstSeenAt: p.first_seen_at,
+      registrations: regsBy.get(p.id) ?? [],
+    }
+  })
 }
