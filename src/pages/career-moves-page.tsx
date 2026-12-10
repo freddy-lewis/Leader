@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { parseDate } from "@/lib/events"
-import { ARCHIVES_INFO } from "@/lib/feature-info"
+import { CAREER_MOVES_INFO } from "@/lib/feature-info"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { PageHeader } from "@/pages/events-page"
 
@@ -22,7 +22,7 @@ interface Step {
   firstEvent: string
 }
 
-interface Archived {
+interface Person {
   id: string
   name: string
   linkedin: string
@@ -36,8 +36,8 @@ interface Archived {
   movedUp: boolean
 }
 
-interface Archives {
-  people: Archived[]
+interface CareerMoves {
+  people: Person[]
   counts: { people: number; withCurrentJob: number; changedEmployer: number; changedTitle: number; movedUp: number; changedBetweenEvents: number }
 }
 
@@ -54,11 +54,11 @@ const when = (s: Step) => {
 }
 
 /**
- * Archives: the older data. What people typed at each event they registered for,
+ * Career moves: the older data. What people typed at each event they registered for,
  * next to their current job from enrichment, to follow career moves over time.
  */
-export function ArchivesPage() {
-  const [data, setData] = useState<Archives | null>(null)
+export function CareerMovesPage() {
+  const [data, setData] = useState<CareerMoves | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [show, setShow] = useState<Show>("all")
   const [query, setQuery] = useState("")
@@ -66,7 +66,7 @@ export function ArchivesPage() {
 
   useEffect(() => {
     let cancelled = false
-    api<Archives>("GET", "/archives")
+    api<CareerMoves>("GET", "/career-moves")
       .then((r) => !cancelled && setData(r))
       .catch((e: Error) => !cancelled && setError(e.message))
     return () => {
@@ -119,7 +119,7 @@ export function ArchivesPage() {
       ]
     })
     downloadCsv(
-      "leader-archives.csv",
+      "leader-career-moves.csv",
       toCSV(
         ["name", "linkedin", "first_answer", "first_date", "last_answer", "last_date", "history", "current_title", "current_company", "current_location", "seniority_then", "seniority_now", "changed_employer", "changed_title", "moved_up"],
         rows,
@@ -129,9 +129,9 @@ export function ArchivesPage() {
 
   const header = (
     <PageHeader
-      title="Archives"
-      info={ARCHIVES_INFO}
-      description="What people told you at each event, next to where they work now. Follow career moves: new employers, new titles, promotions."
+      title="Career moves"
+      info={CAREER_MOVES_INFO}
+      description="What people told you at each event, next to where they work now: new employers, new job titles, promotions."
     />
   )
   if (error)

@@ -18,7 +18,7 @@ import {
 } from "./api.ts"
 import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn, rsvpGuests } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
-import { listArchives } from "./archives.ts"
+import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { deleteEnrichment, enrichmentStatus, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
@@ -108,8 +108,8 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
       throw new HttpError(400, (err as Error).message)
     }
   }],
-  // Archives: what people typed at each event, next to their current job (career history).
-  ["GET", /^\/api\/archives$/, () => listArchives()],
+  // Career moves: what people typed at each event, next to their current job (career history).
+  ["GET", /^\/api\/career-moves$/, () => listCareerMoves()],
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
   ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {
     if (!restorePerson(id)) throw new HttpError(404, "Not in the recycle bin.")

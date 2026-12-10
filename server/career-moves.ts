@@ -4,7 +4,7 @@ import { companyNames, groupKey } from "./organisations.ts"
 import { listPeople } from "./people.ts"
 
 /**
- * Archives: the older data. What each person typed at every event they
+ * Career moves: the older data. What each person typed at every event they
  * registered for (organisation and job title), next to where they work now
  * (enrichment), so the organiser can follow career moves over time.
  * Built from stored registrations; nothing leaves this computer.
@@ -13,7 +13,7 @@ import { listPeople } from "./people.ts"
 /** Seniority levels that form a ladder, lowest first. Product/DevRel and Non-technical are off the ladder. */
 const LADDER = ["Student", "Engineer", "Senior/Lead engineer", "Manager", "Executive/Founder"]
 
-export interface ArchiveStep {
+export interface CareerStep {
   organisation: string
   role: string
   /** First and last event (dates) they gave this answer at; null for undated lists. */
@@ -24,7 +24,7 @@ export interface ArchiveStep {
   firstEvent: string
 }
 
-export function listArchives() {
+export function listCareerMoves() {
   // Job titles grouped by seniority (title-only answers), for "seniority then".
   const seniorityOf = new Map(
     (
@@ -64,7 +64,7 @@ export function listArchives() {
     .all() as { person_id: string; organisation: string; role: string; file_name: string; event_name: string | null; event_date: string | null }[]
 
   // Each person's answers over time, with repeats of the same answer folded into one step.
-  const history = new Map<string, ArchiveStep[]>()
+  const history = new Map<string, CareerStep[]>()
   for (const r of regs) {
     const organisation = r.organisation.trim()
     const role = r.role.trim()
