@@ -85,12 +85,20 @@ function PersonDetail({
           {(p.role || p.organisation) && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {!onSetRoleGroup && p.roleGroup && p.roleGroup !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Grouped from their job title">
+                <Badge
+                  variant="secondary"
+                  className="font-normal"
+                  title={p.roleGroupFromEnrichment ? "Grouped from their current job title" : "Grouped from their job title"}
+                >
                   {p.roleGroup}
                 </Badge>
               )}
               {!onSetSeniority && p.seniority && p.seniority !== "Unclear" && (
-                <Badge variant="secondary" className="font-normal" title="Grouped from their registration answers">
+                <Badge
+                  variant="secondary"
+                  className="font-normal"
+                  title={p.seniorityFromEnrichment ? "Grouped from their current job title" : "Grouped from their registration answers"}
+                >
                   {p.seniority}
                 </Badge>
               )}
@@ -140,6 +148,7 @@ function PersonDetail({
                 info={ROLE_INFO}
                 value={p.roleGroup}
                 manual={p.roleGroupManual}
+                fromCurrentJob={p.roleGroupFromEnrichment}
                 options={ROLE_GROUP_ORDER}
                 onSet={(v) => onSetRoleGroup(p, v)}
               />
@@ -150,6 +159,7 @@ function PersonDetail({
                 info={SENIORITY_INFO}
                 value={p.seniority}
                 manual={p.seniorityManual}
+                fromCurrentJob={p.seniorityFromEnrichment}
                 options={SENIORITY_ORDER}
                 onSet={(v) => onSetSeniority(p, v)}
               />
@@ -405,6 +415,7 @@ function GroupField({
   info,
   value,
   manual,
+  fromCurrentJob,
   options,
   onSet,
 }: {
@@ -412,6 +423,7 @@ function GroupField({
   info: FeatureInfo
   value: string | null
   manual: boolean
+  fromCurrentJob?: boolean
   options: string[]
   onSet: (v: string | null) => Promise<void>
 }) {
@@ -449,6 +461,7 @@ function GroupField({
         </SelectContent>
       </Select>
       {manual && <span className="text-xs text-muted-foreground">Set by hand for this person</span>}
+      {!manual && fromCurrentJob && <span className="text-xs text-muted-foreground">From their current job title</span>}
     </div>
   )
 }

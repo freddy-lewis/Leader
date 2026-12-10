@@ -41,8 +41,10 @@ export interface Person {
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet
   seniorityManual: boolean // true when seniority was set by hand for this person
+  seniorityFromEnrichment: boolean // true when seniority came from their enriched current job title (the registration didn't place them)
   roleGroup: string | null // job title deduplicated into a type of work by Jev (or by hand); null when no title or not classified yet
   roleGroupManual: boolean // true when the role was set by hand for this person
+  roleGroupFromEnrichment: boolean // true when the role came from their enriched current job title
   orgType: string | null // organisation grouped the same way
   orgTypeManual: boolean // true when the organisation's type was set by hand
   speakerStatus: SpeakerStatus | null // speaker scouting: where asking them to speak stands; null if not asked

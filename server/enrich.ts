@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { HttpError } from "./api.ts"
+import { classifyNewValues } from "./classify.ts"
 import { db, tx } from "./db.ts"
 
 /**
@@ -370,6 +371,8 @@ function execute(status: RunStatus & { id: number }, pending: Candidate[]) {
     saveProgress()
     db.prepare("UPDATE enrichment_runs SET finished_at = ? WHERE id = ?").run(status.finishedAt, status.id)
     if (abortRun === abort) abortRun = null
+    // New current job titles feed seniority and role grouping (for kinds already classified).
+    if (status.found) classifyNewValues()
     console.log(
       `Enrichment: ${status.found} found, ${status.missing} not found, ${status.failed} failed of ${status.total}` +
         ` ($${(status.spentMicro / 1e6).toFixed(4)})${status.stopped ? `. Stopped: ${status.stopped}` : ""}.`,

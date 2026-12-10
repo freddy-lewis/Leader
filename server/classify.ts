@@ -158,7 +158,35 @@ function distinctValues(kind: Kind) {
     c.people++
     counts.set(input, c)
   }
+  if (kind === "role" || kind === "roleGroup") {
+    // Current job titles from enrichment, for people their registration title doesn't place
+    // (none given, or "Unclear"): Leader falls back on these. Only the title is sent.
+    const placed = new Set(
+      (db.prepare("SELECT input FROM classifications WHERE kind = ? AND label != 'Unclear' AND (source = 'manual' OR confidence >= ?)").all(kind, MIN_CONFIDENCE) as { input: string }[]).map((r) => r.input),
+    )
+    for (const { role, title } of enrichedTitles()) {
+      if (role && placed.has(normalise(role))) continue
+      const input = normalise(title)
+      if (!input) continue
+      const c = counts.get(input) ?? { input, example: title.trim(), state: { job_title: title.trim() }, people: 0 }
+      c.people++
+      counts.set(input, c)
+    }
+  }
   return [...counts.values()]
+}
+
+/** Each person's registration job title and their enriched current one, for people enrichment found with a title. */
+function enrichedTitles() {
+  return db
+    .prepare(
+      `SELECT p.id, p.role, e.title FROM people p JOIN enrichments e ON e.key = 'l:' || p.linkedin
+         WHERE p.linkedin != '' AND e.state = 'found' AND e.title != ''
+       UNION
+       SELECT p.id, p.role, e.title FROM people p JOIN person_emails pe ON pe.person_id = p.id JOIN enrichments e ON e.key = 'e:' || pe.email
+         WHERE e.state = 'found' AND e.title != ''`,
+    )
+    .all() as { id: string; role: string; title: string }[]
 }
 
 // ---------- Runs ----------
