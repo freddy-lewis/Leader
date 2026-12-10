@@ -52,7 +52,8 @@ import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import type { LeaderEvent } from "@/lib/events"
-import { NOT_SPECIFIED, allTags, buildFacet, countValues, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
+import { NOT_SPECIFIED, allTags, buildFacet, countValues, enriched, eventCount, facetKey, groupFacet, type FacetOption, type Person } from "@/lib/people"
+import { EnrichDialog } from "@/components/enrich-dialog"
 import { href } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { personTopics, type PersonTopic } from "@/lib/topics"
@@ -126,9 +127,22 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
     header: "Job title",
     accessorFn: (p) => p.role,
     sortingFn: (a, b) => textSort(a.original.role, b.original.role),
-    cell: ({ getValue }) => {
-      const v = getValue<string>()
-      return v ? <span title={v} className="inline-block max-w-64 truncate align-bottom">{v}</span> : <Empty />
+    cell: ({ row: { original: p } }) => {
+      const v = p.role
+      // Their current job from enrichment, when it says something the registration doesn't.
+      const e = enriched(p)
+      const now = e && [e.title, e.company].filter(Boolean).join(" at ")
+      const showNow = !!now && e!.title.trim().toLowerCase() !== v.trim().toLowerCase()
+      return (
+        <div className="flex flex-col">
+          {v ? <span title={v} className="inline-block max-w-64 truncate align-bottom">{v}</span> : <Empty />}
+          {showNow && (
+            <span title={`Current job (looked up): ${now}`} className="inline-block max-w-64 truncate text-xs text-muted-foreground">
+              Now: {now}
+            </span>
+          )}
+        </div>
+      )
     },
   },
   {
@@ -230,7 +244,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
 
   // Search covers name, every email, organisation, role, LinkedIn handle, tags and note.
   const searchIndex = useMemo(
-    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, ""), ...p.tags, p.note])])),
+    () => new Map(all.map((p) => [p.id, buildIndex([p.name, ...p.emails, p.organisation, p.role, p.linkedin.replace(/^.*\/in\//, ""), ...p.tags, p.note, enriched(p)?.title ?? "", enriched(p)?.company ?? ""])])),
     [all],
   )
   const tagList = useMemo(() => allTags(all), [all])
@@ -356,9 +370,12 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.orgType ?? "",
       p.tags.join("; "),
       p.note,
+      enriched(p)?.title ?? "",
+      enriched(p)?.company ?? "",
+      enriched(p)?.location ?? "",
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note", "current_title", "current_company", "current_location"],
       rows,
     )
     downloadCsv("people.csv", csv)
@@ -478,7 +495,8 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
         {filtering && filtered.length > 0 && (
           <BulkTag ids={filtered.map((p) => p.id)} tags={tagList} onDone={() => setReloadKey((k) => k + 1)} className="ml-auto" />
         )}
-        <Button variant="outline" size="sm" className={cn(!(filtering && filtered.length > 0) && "ml-auto")} onClick={exportCsv}>
+        <EnrichDialog onChanged={() => setReloadKey((k) => k + 1)} className={cn(!(filtering && filtered.length > 0) && "ml-auto")} />
+        <Button variant="outline" size="sm" onClick={exportCsv}>
           <DownloadIcon />
           Export {filtering ? "filtered" : "all"}
         </Button>
