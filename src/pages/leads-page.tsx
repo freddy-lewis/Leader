@@ -14,7 +14,7 @@ import type { LeaderEvent } from "@/lib/events"
 import { LEADS_INFO } from "@/lib/feature-info"
 import { allTags, usePeople, type Person } from "@/lib/people"
 import { orgHref } from "@/lib/router"
-import { salesReady, scoreLeads, TIERS, useIcp, type Tier } from "@/lib/scoring"
+import { salesReady, scoreLeads, TIERS, useIcp, type Lead, type Tier } from "@/lib/scoring"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { cn } from "@/lib/utils"
 import { AddToPipeline, FollowUp, StageBadge } from "@/components/pipeline-fields"
@@ -23,6 +23,24 @@ import { dueOf, isOpenStage, stageLabel, STAGES } from "@/lib/pipeline"
 import { PageHeader } from "@/pages/events-page"
 
 const PAGE = 100
+
+type EngagedFilter = "any" | "champions" | "brought" | "checkedIn" | "noShows" | "referred"
+const ENGAGED: { value: EngagedFilter; label: string }[] = [
+  { value: "any", label: "Engagement: any" },
+  { value: "champions", label: "Champions" },
+  { value: "brought", label: "Brought someone" },
+  { value: "referred", label: "Came through an invite" },
+  { value: "checkedIn", label: "Checked in at the door" },
+  { value: "noShows", label: "No-shows" },
+]
+function matchesEngaged(l: Lead, f: EngagedFilter) {
+  if (f === "champions") return l.champion
+  if (f === "brought") return l.record.referrals.length > 0
+  if (f === "referred") return !!l.record.referredById
+  if (f === "checkedIn") return l.record.attended > 0
+  if (f === "noShows") return l.record.noShows > 0
+  return true
+}
 
 type StageFilter = "any" | "out" | "in" | "due" | (typeof STAGES)[number]["value"]
 function matchesStage(p: Person, f: StageFilter) {
@@ -72,6 +90,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
   const [limit, setLimit] = useState(PAGE)
   const [selected, setSelected] = useState<Person | null>(null)
   const [stage, setStage] = useState<StageFilter>("any")
+  const [engaged, setEngaged] = useState<EngagedFilter>("any")
 
   const leads = useMemo(
     () => (all && icp ? scoreLeads(all, events, icp).sort((a, b) => b.score - a.score || b.fit - a.fit || b.came - a.came || a.person.name.localeCompare(b.person.name)) : null),
@@ -100,9 +119,10 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
       (l) =>
         (tier === "all" || (tier === "sales" ? salesReady(l) : l.tier === tier)) &&
         matchesStage(l.person, stage) &&
+        matchesEngaged(l, engaged) &&
         (!terms || matches(index.get(l.person.id)!, terms)),
     )
-  }, [leads, tier, stage, query, index])
+  }, [leads, tier, stage, engaged, query, index])
 
   async function reload() {
     setPeopleState(await api<Person[]>("GET", "/people"))
@@ -117,7 +137,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
     downloadCsv(
       "leader-leads.csv",
       toCSV(
-        ["name", "email", "linkedin", "job_title", "organisation", "seniority", "role", "organisation_type", "uses", "score", "tier", "fit", "engagement", "events_came", "last_registered", "why", "tags", "stage", "owner", "follow_up"],
+        ["name", "email", "linkedin", "job_title", "organisation", "seniority", "role", "organisation_type", "uses", "score", "tier", "fit", "engagement", "events_came", "checked_in_events", "no_shows", "brought", "champion", "found_via", "invited_by", "last_registered", "why", "tags", "stage", "owner", "follow_up"],
         shown.map((l) => {
           const p = l.person
           return [
@@ -135,6 +155,12 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
             String(l.fit),
             String(l.engagement),
             String(l.came),
+            String(l.record.attended),
+            String(l.record.noShows),
+            String(l.record.referrals.length),
+            l.champion ? "yes" : "",
+            l.record.sources.join("; "),
+            p.registrations.find((r) => r.referredByName)?.referredByName ?? "",
             l.lastSeen ?? "",
             l.reasons.join("; "),
             p.tags.join("; "),
@@ -251,6 +277,24 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
               ))}
             </SelectContent>
           </Select>
+          <Select
+            value={engaged}
+            onValueChange={(v) => {
+              setEngaged(v as EngagedFilter)
+              setLimit(PAGE)
+            }}
+          >
+            <SelectTrigger size="sm" className="w-48" aria-label="Engagement">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ENGAGED.map((e) => (
+                <SelectItem key={e.value} value={e.value}>
+                  {e.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-sm text-muted-foreground" role="status">
             {n(shown.length)} {shown.length === 1 ? "person" : "people"}
           </p>
@@ -275,7 +319,14 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
               return (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setSelected(p)}>
                   <TableCell className="align-top">
-                    <div className="font-medium">{p.name || <span className="text-muted-foreground italic">No name</span>}</div>
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {p.name || <span className="text-muted-foreground italic">No name</span>}
+                      {l.champion && (
+                        <Badge variant="outline" className="border-emerald-600/40 font-normal text-emerald-700 dark:text-emerald-400" title="Brings colleagues along, or keeps coming and shows up">
+                          Champion
+                        </Badge>
+                      )}
+                    </div>
                     {p.tags.length > 0 && <div className="text-xs text-muted-foreground">{p.tags.join(" · ")}</div>}
                   </TableCell>
                   <TableCell className="max-w-80 align-top whitespace-normal">

@@ -28,6 +28,20 @@ export interface Registration {
   status: string // "registered", "approved", "waitlist", "checked in", …
   passes: number
   checkedInAt: string | null // when they were checked in on Leader's Check-in page; null otherwise (Luma check-ins have status "checked in")
+  source: string // how they found the event ("Luma", "LinkedIn", "Email", …); "" when the list doesn't say
+  referredById: string | null // the guest whose invite link they used (Luma's referred_by), when known
+  referredByName: string
+  attendedBefore: "yes" | "no" | "" // their answer to "Have you attended before?"
+  rating: number | null // Luma feedback rating, 1–5
+}
+
+/** Someone who registered through this person's invite link. */
+export interface Referral {
+  personId: string
+  name: string
+  eventId: string | null
+  eventName: string | null
+  status: string
 }
 
 export interface Person {
@@ -58,6 +72,7 @@ export interface Person {
   pipeline: PipelineEntry | null // sales pipeline: stage, owner, next follow-up; null when not in it
   firstSeenAt: string
   registrations: Registration[] // oldest event first
+  referrals: Referral[] // people who registered through their invite link, oldest event first
 }
 
 export interface PipelineEntry {

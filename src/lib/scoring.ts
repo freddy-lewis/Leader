@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 
 import { api } from "@/lib/api"
 import { todayISO, type LeaderEvent } from "@/lib/events"
+import { countedEvents, engagementOf, isChampion, type Engagement } from "@/lib/engagement"
 import { isOrganisation, type Person } from "@/lib/people"
 
 /**
@@ -40,6 +41,10 @@ export const POINTS = {
   recent180: 6,
   upcoming: 8,
   speaker: 6,
+  perReferral: 6,
+  maxReferrals: 12,
+  perNoShow: -4,
+  maxNoShows: -8,
 }
 
 export type Tier = "Hot" | "Warm" | "Nurture"
@@ -58,6 +63,9 @@ export interface Lead {
   came: number
   lastSeen: string | null
   upcoming: boolean
+  /** Attendance, referrals, sources and feedback. */
+  record: Engagement
+  champion: boolean
 }
 
 const daysSince = (date: string, today: string) => (Date.parse(today) - Date.parse(date)) / 86_400_000
@@ -69,8 +77,10 @@ export function scoreLeads(people: Person[], events: LeaderEvent[], icp: Icp): L
   const roles = new Set(icp.roles)
   const orgTypes = new Set(icp.orgTypes)
   const engines = new Set(icp.engines)
+  const counted = countedEvents(events)
 
   return people.map((p) => {
+    const record = engagementOf(p, events, counted)
     const reasons: string[] = []
     let fit = 0
     if (p.seniority && sen.has(p.seniority)) {
@@ -109,7 +119,11 @@ export function scoreLeads(people: Person[], events: LeaderEvent[], icp: Icp): L
     }
     if (p.registrations.some((r) => r.status === "checked in")) {
       engagement += POINTS.checkedIn
-      reasons.push("Checked in")
+      reasons.push("Checked in at the door")
+    }
+    if (record.referrals.length) {
+      engagement += Math.min(record.referrals.length * POINTS.perReferral, POINTS.maxReferrals)
+      reasons.push(`Brought ${record.referrals.length} ${record.referrals.length === 1 ? "person" : "people"}`)
     }
     if (lastSeen && lastSeen < today) {
       const ago = daysSince(lastSeen, today)
@@ -129,9 +143,13 @@ export function scoreLeads(people: Person[], events: LeaderEvent[], icp: Icp): L
       engagement += POINTS.speaker
       reasons.push("Speaking")
     }
-    engagement = Math.min(engagement, 50)
+    if (record.noShows) {
+      engagement += Math.max(record.noShows * POINTS.perNoShow, POINTS.maxNoShows)
+      reasons.push(`No-show at ${record.noShows} ${record.noShows === 1 ? "event" : "events"}`)
+    }
+    engagement = Math.max(0, Math.min(engagement, 50))
     const score = fit + engagement
-    return { person: p, fit, engagement, score, tier: tierOf(score), reasons, came: past.size, lastSeen, upcoming }
+    return { person: p, fit, engagement, score, tier: tierOf(score), reasons, came: past.size, lastSeen, upcoming, record, champion: isChampion(record) }
   })
 }
 
@@ -157,13 +175,15 @@ export interface Account {
   lastSeen: string | null
   upcoming: boolean
   stack: string[]
+  /** People who bring colleagues along, or keep coming and show up. */
+  champions: Lead[]
   best: Lead
   score: number
   tier: Tier
   reasons: string[]
 }
 
-export const ACCOUNT_POINTS = { perFit: 10, maxFit: 30, perDecisionMaker: 10, maxDecisionMakers: 20, perEvent: 4, maxEvents: 20, best: 0.2, recent: 10 }
+export const ACCOUNT_POINTS = { perFit: 10, maxFit: 30, perDecisionMaker: 10, maxDecisionMakers: 20, perEvent: 4, maxEvents: 20, best: 0.2, recent: 10, perChampion: 5, maxChampions: 10 }
 
 export function scoreAccounts(leads: Lead[]): Account[] {
   const today = todayISO()
@@ -204,6 +224,11 @@ export function scoreAccounts(leads: Lead[]): Account[] {
       score += Math.min(events * P.perEvent, P.maxEvents)
       reasons.push(`At ${events} ${events === 1 ? "event" : "events"}`)
     }
+    const champions = people.filter((l) => l.champion)
+    if (champions.length) {
+      score += Math.min(champions.length * P.perChampion, P.maxChampions)
+      reasons.push(`${champions.length} ${champions.length === 1 ? "champion" : "champions"}`)
+    }
     score += Math.round(best.score * P.best)
     if (recent) {
       score += P.recent
@@ -220,6 +245,7 @@ export function scoreAccounts(leads: Lead[]): Account[] {
       lastSeen,
       upcoming,
       stack,
+      champions,
       best,
       score: Math.min(score, 100),
       tier: tierOf(Math.min(score, 100)),
