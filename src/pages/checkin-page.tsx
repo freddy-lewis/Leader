@@ -12,12 +12,15 @@ import { api } from "@/lib/api"
 import { formatEventDate, parseDate, todayISO, type LeaderEvent } from "@/lib/events"
 import { CHECKIN_INFO } from "@/lib/feature-info"
 import type { Person } from "@/lib/people"
+import { useAccountPipeline } from "@/lib/pipeline"
+import { priorities, type Priority } from "@/lib/playbook"
+import { scoreAccounts, scoreLeads, useIcp } from "@/lib/scoring"
 import { checkinHref, emailsHref, eventHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/pages/events-page"
 
-type Show = "all" | "waiting" | "in"
+type Show = "all" | "waiting" | "in" | "meet"
 
 const SHOWN = 100
 const STATUS_ORDER = ["checked in", "approved", "confirmed", "accepted", "going", "registered", "waitlist", "waitlisted"]
@@ -61,6 +64,14 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [rsvps, setRsvps] = useState<{ personId: string; checkedInAt: string | null }[]>([])
   const search = useRef<HTMLInputElement>(null)
+  const { icp } = useIcp()
+  const { accounts: accountPipeline } = useAccountPipeline()
+  // Who sales should meet: Hot leads, people from Hot accounts, anyone in the pipeline.
+  const matters = useMemo(() => {
+    if (!people || !icp || !accountPipeline) return new Map<string, Priority>()
+    const leads = scoreLeads(people, events, icp)
+    return priorities(leads, scoreAccounts(leads), accountPipeline)
+  }, [people, events, icp, accountPipeline])
 
   const load = () =>
     Promise.all([
@@ -96,7 +107,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
   const terms = parseQuery(query)
   const found = guests.filter((g) => !terms || matches(index.get(g.person.id)!, terms))
   const shown = found
-    .filter((g) => (show === "in" ? g.checkedIn : show === "waiting" ? !g.checkedIn : true))
+    .filter((g) => (show === "in" ? g.checkedIn : show === "waiting" ? !g.checkedIn : show === "meet" ? matters.has(g.person.id) : true))
     .sort((a, b) => (show === "in" ? (b.at ?? "").localeCompare(a.at ?? "") : 0))
   const checkedIn = guests.filter((g) => g.checkedIn).length
   const places = guests.filter((g) => !isWaitlist(g.status) || g.checkedIn).length
@@ -121,7 +132,10 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
       const { checkedInAt } = await api<{ checkedInAt: string }>("POST", `/events/${event!.id}/checkins`, { personId: g.person.id })
       patch(g.person.id, checkedInAt)
       onChanged()
-      toast.success(`${g.person.name || "Guest"} checked in`, { autoClose: 2000 })
+      const m = matters.get(g.person.id)
+      if (m)
+        toast.info(`${g.person.name || "Guest"} just arrived. ${m.reasons.join(" · ")}${m.owner ? `. ${m.owner} should say hello.` : "."}`, { autoClose: 10000 })
+      else toast.success(`${g.person.name || "Guest"} checked in`, { autoClose: 2000 })
     } catch (err) {
       toast.error(`Couldn’t check in: ${(err as Error).message}`)
     } finally {
@@ -240,7 +254,7 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
       </Card>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-md">
+        <div className="relative min-w-64 flex-1 sm:max-w-md">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={search}
@@ -264,6 +278,11 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
           <ToggleGroupItem value="all">All · {found.length.toLocaleString()}</ToggleGroupItem>
           <ToggleGroupItem value="waiting">Not yet · {found.filter((g) => !g.checkedIn).length.toLocaleString()}</ToggleGroupItem>
           <ToggleGroupItem value="in">Checked in · {found.filter((g) => g.checkedIn).length.toLocaleString()}</ToggleGroupItem>
+          {matters.size > 0 && (
+            <ToggleGroupItem value="meet" title="Hot leads, people from Hot accounts, and anyone in the pipeline">
+              To meet · {found.filter((g) => matters.has(g.person.id)).length.toLocaleString()}
+            </ToggleGroupItem>
+          )}
         </ToggleGroup>
       </div>
       {terms && single.length === 1 && <p className="-mt-2 text-xs text-muted-foreground">Press Enter to check in {single[0].person.name || "this guest"}.</p>}
@@ -277,6 +296,11 @@ export function CheckinPage({ events, eventId, loading, onChanged }: { events: L
                   <span className="font-medium">{g.person.name || g.person.email || "No name"}</span>
                   {isWaitlist(g.status) && !g.checkedIn && <Badge variant="outline" className="font-normal">Waitlisted</Badge>}
                   {g.status === "rsvp" && <Badge variant="outline" className="font-normal">RSVP’d in Leader</Badge>}
+                  {matters.has(g.person.id) && (
+                    <Badge className="font-normal" title={matters.get(g.person.id)!.reasons.join(" · ")}>
+                      Meet{matters.get(g.person.id)!.owner ? `: ${matters.get(g.person.id)!.owner}` : ""}
+                    </Badge>
+                  )}
                   {g.person.tags.map((t) => (
                     <Badge key={t} variant="secondary" className="font-normal">
                       {t}

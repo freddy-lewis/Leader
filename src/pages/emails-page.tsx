@@ -342,7 +342,14 @@ function Compose({
 
 // ---------- Outbox and guests ----------
 
-const KIND_LABEL = { invite: "Invite", reminder: "Reminder", test: "Test" } as const
+const KIND_LABEL = {
+  invite: "Invite",
+  reminder: "Reminder",
+  test: "Test",
+  "follow-up:hot": "Follow-up (Hot)",
+  "follow-up:warm": "Follow-up (Warm)",
+  "follow-up:nurture": "Follow-up (Nurture)",
+} as const
 
 function Outbox({ sends, onOpen, className }: { sends: EmailSend[]; onOpen: (s: EmailSend) => void; className?: string }) {
   return (
@@ -363,7 +370,7 @@ function Outbox({ sends, onOpen, className }: { sends: EmailSend[]; onOpen: (s: 
                   onClick={() => onOpen(s)}
                   className="flex w-full cursor-pointer items-start gap-3 py-3 text-left hover:bg-muted/40"
                 >
-                  <Badge variant={s.kind === "test" ? "outline" : "secondary"} className="mt-0.5 w-18 justify-center">
+                  <Badge variant={s.kind === "test" ? "outline" : "secondary"} className="mt-0.5 min-w-18 justify-center">
                     {KIND_LABEL[s.kind]}
                   </Badge>
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -497,7 +504,9 @@ function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Email</DialogTitle>
           <DialogDescription>
-            {message ? `Sent ${formatSentAt(message.sentAt)}${message.test ? " as a test" : ""}. The buttons open this guest’s RSVP page in a new tab.` : " "}
+            {message
+              ? `Sent ${formatSentAt(message.sentAt)}${message.test ? " as a test" : ""}.${message.followUp ? "" : " The buttons open this guest’s RSVP page in a new tab."}`
+              : " "}
           </DialogDescription>
         </DialogHeader>
         {message && (
@@ -507,6 +516,7 @@ function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
             body={message.body}
             messageId={message.id}
             answer={message.answer}
+            rsvp={!message.followUp}
             className="max-h-[65vh] overflow-auto"
           />
         )}

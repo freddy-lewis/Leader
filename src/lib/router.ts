@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/career-moves" | "/leads" | "/accounts" | "/follow-ups" | "/impact" | "/signals" | "/recycle-bin" | "/privacy" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/checkin" | "/organisations" | "/organisation"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/career-moves" | "/leads" | "/accounts" | "/follow-ups" | "/impact" | "/signals" | "/recycle-bin" | "/privacy" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/playbook" | "/checkin" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/career-moves", "/leads", "/accounts", "/follow-ups", "/impact", "/signals", "/recycle-bin", "/privacy", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/checkin", "/organisations"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/career-moves", "/leads", "/accounts", "/follow-ups", "/impact", "/signals", "/recycle-bin", "/privacy", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/playbook", "/checkin", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
@@ -15,6 +15,8 @@ const APPROVALS_PATH = /^\/approvals\/([\w-]+)$/
 const CHECKIN_PATH = /^\/checkin\/([\w-]+)$/
 /** Audience mix for one event: #/mix/<event id> (#/mix picks one). */
 const MIX_PATH = /^\/mix\/([\w-]+)$/
+/** The event playbook for one event: #/playbook/<event id> (#/playbook picks one). */
+const PLAYBOOK_PATH = /^\/playbook\/([\w-]+)$/
 /** One organisation's page: #/organisations/<company name, URL-encoded>. */
 const ORG_PATH = /^\/organisations\/(.+)$/
 /** A guest's RSVP page, linked from their email: #/rsvp/<message id>. */
@@ -41,6 +43,8 @@ function read(): RouteState {
   if (m) return { route: "/checkin", eventId: m[1], token: null }
   m = MIX_PATH.exec(path)
   if (m) return { route: "/mix", eventId: m[1], token: null }
+  m = PLAYBOOK_PATH.exec(path)
+  if (m) return { route: "/playbook", eventId: m[1], token: null }
   m = ORG_PATH.exec(path)
   if (m) {
     try {
@@ -83,6 +87,7 @@ export const approvalsHref = (id: string) => `#/approvals/${id}`
 export const checkinHref = (id: string) => `#/checkin/${id}`
 /** Audience mix for one event. */
 export const mixHref = (id: string) => `#/mix/${id}`
+export const playbookHref = (id: string) => `#/playbook/${id}`
 
 /** One organisation's page. */
 export const orgHref = (company: string) => `#/organisations/${encodeURIComponent(company)}`

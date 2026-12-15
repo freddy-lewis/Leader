@@ -15,6 +15,7 @@ export function EmailView({
   body,
   messageId,
   answer,
+  rsvp = true,
   className,
 }: {
   to: { name: string; email: string }
@@ -22,6 +23,8 @@ export function EmailView({
   body: string
   messageId?: string
   answer?: Answer | null
+  /** Show the RSVP buttons (not on follow-ups after an event). */
+  rsvp?: boolean
   className?: string
 }) {
   const paragraphs = body.split(/\n{2,}/)
@@ -43,18 +46,20 @@ export function EmailView({
             {p}
           </p>
         ))}
-        <div className="mt-2 flex flex-col gap-2 rounded-lg border bg-muted/30 p-4">
-          <span className="text-xs font-medium text-muted-foreground">Will you be there?</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <RsvpLink messageId={messageId} variant="yes" />
-            <RsvpLink messageId={messageId} variant="no" />
-            {answer && (
-              <Badge variant="secondary" className="ml-auto">
-                Answered: {answer === "yes" ? "Going" : "Can’t go"}
-              </Badge>
-            )}
+        {rsvp && (
+          <div className="mt-2 flex flex-col gap-2 rounded-lg border bg-muted/30 p-4">
+            <span className="text-xs font-medium text-muted-foreground">Will you be there?</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <RsvpLink messageId={messageId} variant="yes" />
+              <RsvpLink messageId={messageId} variant="no" />
+              {answer && (
+                <Badge variant="secondary" className="ml-auto">
+                  Answered: {answer === "yes" ? "Going" : "Can’t go"}
+                </Badge>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

@@ -84,6 +84,27 @@ export const ACCOUNTS_INFO: FeatureInfo = {
   ),
 }
 
+export const PLAYBOOK_INFO: FeatureInfo = {
+  title: "Event playbook",
+  body: (
+    <>
+      <p>
+        <strong>Before</strong>: a briefing for sales on one event. Companies are listed when they’re a Hot or Warm account, someone Hot is
+        coming, or they’re in the pipeline; Hot accounts first. Pick who meets each company (it becomes the account’s pipeline owner).
+        Waitlisted Hot leads are flagged so you can approve them first in Smart approvals.
+      </p>
+      <p>
+        <strong>During</strong>: who to meet, meaning Hot leads, people from Hot accounts and anyone in the pipeline, with who should say
+        hello. The Check-in page flags them as they arrive.
+      </p>
+      <p>
+        <strong>After</strong>: everyone who had a place, by lead tier, with a follow-up email for each tier (saved to the demo outbox, never
+        delivered; nobody gets two) and Hot attendees into the pipeline. Do not contact people are left out.
+      </p>
+    </>
+  ),
+}
+
 export const PRIVACY_INFO: FeatureInfo = {
   title: "Privacy",
   body: (
