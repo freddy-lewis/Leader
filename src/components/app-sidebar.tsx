@@ -7,6 +7,7 @@ import {
   ContactIcon,
   HeartHandshakeIcon,
   LightbulbIcon,
+  ListTodoIcon,
   MailIcon,
   PieChartIcon,
   MicIcon,
@@ -74,6 +75,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
+        { title: "Follow-ups", icon: ListTodoIcon, route: "/follow-ups" },
       ],
     },
     {

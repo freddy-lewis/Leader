@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { api } from "@/lib/api"
+import type { Stage } from "@/lib/pipeline"
 
 /** The People master list, loaded once per page. */
 export function usePeople() {
@@ -54,8 +55,16 @@ export interface Person {
   tags: string[] // the organiser's own labels
   note: string // the organiser's own note
   enrichment: Enrichment | null // current job from a people-data lookup; null if never looked up
+  pipeline: PipelineEntry | null // sales pipeline: stage, owner, next follow-up; null when not in it
   firstSeenAt: string
   registrations: Registration[] // oldest event first
+}
+
+export interface PipelineEntry {
+  stage: Stage
+  owner: string
+  followUp: string | null // YYYY-MM-DD
+  updatedAt: string
 }
 
 export type SpeakerStatus = "asked" | "yes" | "no" | "notFit"

@@ -17,9 +17,22 @@ import { orgHref } from "@/lib/router"
 import { salesReady, scoreLeads, TIERS, useIcp, type Tier } from "@/lib/scoring"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { cn } from "@/lib/utils"
+import { AddToPipeline, FollowUp, StageBadge } from "@/components/pipeline-fields"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { dueOf, isOpenStage, stageLabel, STAGES } from "@/lib/pipeline"
 import { PageHeader } from "@/pages/events-page"
 
 const PAGE = 100
+
+type StageFilter = "any" | "out" | "in" | "due" | (typeof STAGES)[number]["value"]
+function matchesStage(p: Person, f: StageFilter) {
+  const e = p.pipeline
+  if (f === "any") return true
+  if (f === "out") return !e
+  if (f === "in") return !!e && isOpenStage(e.stage)
+  if (f === "due") return !!e && isOpenStage(e.stage) && (dueOf(e.followUp) === "overdue" || dueOf(e.followUp) === "today")
+  return e?.stage === f
+}
 const n = (x: number) => x.toLocaleString("en-GB")
 
 const TIER_STYLE: Record<Tier, string> = {
@@ -58,6 +71,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PAGE)
   const [selected, setSelected] = useState<Person | null>(null)
+  const [stage, setStage] = useState<StageFilter>("any")
 
   const leads = useMemo(
     () => (all && icp ? scoreLeads(all, events, icp).sort((a, b) => b.score - a.score || b.fit - a.fit || b.came - a.came || a.person.name.localeCompare(b.person.name)) : null),
@@ -83,9 +97,16 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
   const shown = useMemo(() => {
     const terms = parseQuery(query)
     return (leads ?? []).filter(
-      (l) => (tier === "all" || (tier === "sales" ? salesReady(l) : l.tier === tier)) && (!terms || matches(index.get(l.person.id)!, terms)),
+      (l) =>
+        (tier === "all" || (tier === "sales" ? salesReady(l) : l.tier === tier)) &&
+        matchesStage(l.person, stage) &&
+        (!terms || matches(index.get(l.person.id)!, terms)),
     )
-  }, [leads, tier, query, index])
+  }, [leads, tier, stage, query, index])
+
+  async function reload() {
+    setPeopleState(await api<Person[]>("GET", "/people"))
+  }
 
   function update(p: Person) {
     setPeopleState((all ?? []).map((x) => (x.id === p.id ? p : x)))
@@ -96,7 +117,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
     downloadCsv(
       "leader-leads.csv",
       toCSV(
-        ["name", "email", "linkedin", "job_title", "organisation", "seniority", "role", "organisation_type", "uses", "score", "tier", "fit", "engagement", "events_came", "last_registered", "why", "tags"],
+        ["name", "email", "linkedin", "job_title", "organisation", "seniority", "role", "organisation_type", "uses", "score", "tier", "fit", "engagement", "events_came", "last_registered", "why", "tags", "stage", "owner", "follow_up"],
         shown.map((l) => {
           const p = l.person
           return [
@@ -117,6 +138,9 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
             l.lastSeen ?? "",
             l.reasons.join("; "),
             p.tags.join("; "),
+            p.pipeline ? stageLabel(p.pipeline.stage) : "",
+            p.pipeline?.owner ?? "",
+            p.pipeline?.followUp ?? "",
           ]
         }),
       ),
@@ -203,9 +227,36 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
         <ToggleGroupItem value="all">Everyone · {n(counts.all)}</ToggleGroupItem>
       </ToggleGroup>
 
-      <p className="text-sm text-muted-foreground" role="status">
-        {n(shown.length)} {shown.length === 1 ? "person" : "people"}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <Select
+            value={stage}
+            onValueChange={(v) => {
+              setStage(v as StageFilter)
+              setLimit(PAGE)
+            }}
+          >
+            <SelectTrigger size="sm" className="w-48" aria-label="Pipeline">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Pipeline: any</SelectItem>
+              <SelectItem value="out">Not in pipeline yet</SelectItem>
+              <SelectItem value="in">In pipeline (open)</SelectItem>
+              <SelectItem value="due">Follow-up due</SelectItem>
+              {STAGES.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-sm text-muted-foreground" role="status">
+            {n(shown.length)} {shown.length === 1 ? "person" : "people"}
+          </p>
+        </div>
+        <AddToPipeline ids={shown.filter((l) => !l.person.pipeline || l.person.pipeline.stage === "toContact").map((l) => l.person.id)} onDone={reload} />
+      </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table className="min-w-[900px]">
@@ -215,6 +266,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
               <TableHead>Job</TableHead>
               <TableHead>Score</TableHead>
               <TableHead>Why</TableHead>
+              <TableHead>Pipeline</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -241,6 +293,17 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
                     </div>
                   </TableCell>
                   <TableCell className="max-w-96 align-top text-xs whitespace-normal text-muted-foreground">{l.reasons.join(" · ") || "—"}</TableCell>
+                  <TableCell className="align-top">
+                    {p.pipeline ? (
+                      <div className="flex flex-col items-start gap-0.5">
+                        <StageBadge stage={p.pipeline.stage} />
+                        {p.pipeline.owner && <span className="text-xs">{p.pipeline.owner}</span>}
+                        {isOpenStage(p.pipeline.stage) && <FollowUp date={p.pipeline.followUp} />}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                 </TableRow>
               )
             })}
