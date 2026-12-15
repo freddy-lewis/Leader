@@ -19,6 +19,7 @@ import { RecycleBinPage } from "@/pages/recycle-bin-page"
 import { CareerMovesPage } from "@/pages/career-moves-page"
 import { LeadsPage } from "@/pages/leads-page"
 import { AccountsPage } from "@/pages/accounts-page"
+import { FollowUpsPage } from "@/pages/follow-ups-page"
 import { WinBackPage } from "@/pages/win-back-page"
 import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
@@ -44,6 +45,7 @@ const TITLES: Record<Route, string> = {
   "/career-moves": "Career moves",
   "/leads": "Leads",
   "/accounts": "Accounts",
+  "/follow-ups": "Follow-ups",
   "/approvals": "Smart approvals",
   "/mix": "Audience mix",
   "/checkin": "Check-in",
@@ -130,6 +132,7 @@ export default function App() {
             {route === "/career-moves" && <CareerMovesPage />}
             {route === "/leads" && <LeadsPage events={events} />}
             {route === "/accounts" && <AccountsPage events={events} />}
+            {route === "/follow-ups" && <FollowUpsPage events={events} />}
             {route === "/checkin" && <CheckinPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} onChanged={reload} />}
             {route === "/mix" && <AudienceMixPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} />}
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}

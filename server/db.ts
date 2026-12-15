@@ -379,6 +379,31 @@ const migrations: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+
+  // v22: the sales pipeline. A person's current stage, owner and follow-up date are
+  // a person_overrides field ('pipeline', JSON) so they survive rebuilds; accounts
+  // (companies) have their own row. Every change is also logged with its date, for
+  // follow-up reminders now and crediting events with meetings and deals later.
+  `
+  CREATE TABLE account_pipeline (
+    key        TEXT PRIMARY KEY,   -- company name, lower case
+    company    TEXT NOT NULL,      -- as shown
+    stage      TEXT NOT NULL,
+    owner      TEXT NOT NULL DEFAULT '',
+    follow_up  TEXT,               -- YYYY-MM-DD
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE pipeline_history (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject   TEXT NOT NULL,       -- a person's identity key ('e:' / 'l:'), or 'a:<company key>'
+    stage     TEXT,                -- null: taken out of the pipeline
+    owner     TEXT NOT NULL DEFAULT '',
+    follow_up TEXT,
+    note      TEXT NOT NULL DEFAULT '',
+    at        TEXT NOT NULL
+  );
+  CREATE INDEX pipeline_history_subject ON pipeline_history (subject);
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }
