@@ -21,6 +21,7 @@ import { listClassifications, overrideClassification, parseKind, runStatus, star
 import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { getSetting, putSetting } from "./settings.ts"
+import { listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
 import { deleteEnrichment, enrichmentStatus, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
@@ -109,6 +110,14 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
       throw new HttpError(400, (err as Error).message)
     }
   }],
+  // Sales pipeline, kept in Leader (no CRM). People: { stage?, owner?, followUp?, note? } → the person.
+  ["PUT", /^\/api\/pipeline\/people\/([\w-]+)$/, ([id], body) => setPersonPipeline(id, body)],
+  ["GET", /^\/api\/pipeline\/people\/([\w-]+)\/history$/, ([id]) => personHistory(id)],
+  // Many people at once: { ids, stage?, owner? } → { changed }.
+  ["POST", /^\/api\/pipeline\/people$/, (_, body) => setPeoplePipeline(body)],
+  // Accounts (companies): list with history; set with { company, stage?, owner?, followUp?, note? }.
+  ["GET", /^\/api\/pipeline\/accounts$/, () => listAccountPipeline()],
+  ["PUT", /^\/api\/pipeline\/accounts$/, (_, body) => setAccountPipeline(body)],
   // The organiser's settings (e.g. the ideal customer profile for scoring): { value } or { value: null }.
   ["GET", /^\/api\/settings\/([\w-]+)$/, ([key]) => getSetting(key)],
   ["PUT", /^\/api\/settings\/([\w-]+)$/, ([key], body) => putSetting(key, body)],

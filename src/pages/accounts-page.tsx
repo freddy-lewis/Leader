@@ -16,6 +16,8 @@ import { orgHref } from "@/lib/router"
 import { DECISION_MAKERS, scoreAccounts, scoreLeads, TIERS, useIcp, type Tier } from "@/lib/scoring"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { PageHeader } from "@/pages/events-page"
+import { FollowUp, PipelineFields, StageBadge } from "@/components/pipeline-fields"
+import { isOpenStage, stageLabel, useAccountPipeline } from "@/lib/pipeline"
 import { ScoreBar, TierBadge } from "@/pages/leads-page"
 
 const PAGE = 100
@@ -31,6 +33,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
   const [peopleState, setPeopleState] = useState<Person[] | null>(null)
   const all = peopleState ?? people
   const { icp, saved, save } = useIcp()
+  const { accounts: pipeline, update: updatePipeline } = useAccountPipeline()
   const [tier, setTier] = useState<Tier | "all">("Hot")
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PAGE)
@@ -73,7 +76,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
     downloadCsv(
       "leader-accounts.csv",
       toCSV(
-        ["company", "organisation_type", "score", "tier", "people", "people_who_fit", "decision_makers", "events", "last_registered", "upcoming", "uses", "best_contact", "best_contact_title", "best_contact_email", "best_contact_linkedin", "why"],
+        ["company", "organisation_type", "score", "tier", "people", "people_who_fit", "decision_makers", "events", "last_registered", "upcoming", "uses", "best_contact", "best_contact_title", "best_contact_email", "best_contact_linkedin", "why", "stage", "owner", "follow_up"],
         shown.map((a) => [
           a.company,
           a.orgType ?? "",
@@ -91,6 +94,12 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
           a.best.person.email,
           a.best.person.linkedin,
           a.reasons.join("; "),
+          (() => {
+            const e = pipeline?.get(a.company.toLowerCase())
+            return e ? stageLabel(e.stage) : ""
+          })(),
+          pipeline?.get(a.company.toLowerCase())?.owner ?? "",
+          pipeline?.get(a.company.toLowerCase())?.followUp ?? "",
         ]),
       ),
     )
@@ -191,11 +200,13 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
               <TableHead>Last registered</TableHead>
               <TableHead>Score</TableHead>
               <TableHead>Best contact</TableHead>
+              <TableHead>Pipeline</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {shown.slice(0, limit).flatMap((a) => {
               const isOpen = open.has(a.company)
+              const entry = pipeline?.get(a.company.toLowerCase())
               const rows = [
                 <TableRow key={a.company} className="cursor-pointer" onClick={() => toggle(a.company)} aria-expanded={isOpen}>
                   <TableCell className="max-w-72 align-top whitespace-normal">
@@ -238,12 +249,27 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
                       <div className="text-xs text-muted-foreground">{a.best.person.role}</div>
                     </button>
                   </TableCell>
+                  <TableCell className="align-top">
+                    {entry ? (
+                      <div className="flex flex-col items-start gap-0.5">
+                        <StageBadge stage={entry.stage} />
+                        {entry.owner && <span className="text-xs">{entry.owner}</span>}
+                        {isOpenStage(entry.stage) && <FollowUp date={entry.followUp} />}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                 </TableRow>,
               ]
               if (isOpen)
                 rows.push(
                   <TableRow key={`${a.company}-people`} className="bg-muted/30 hover:bg-muted/30">
-                    <TableCell colSpan={8} className="px-4 py-3">
+                    <TableCell colSpan={9} className="px-4 py-3">
+                      <div className="mb-3 max-w-xl rounded-lg border bg-card p-3">
+                        <h3 className="mb-2 text-sm font-medium">Account pipeline</h3>
+                        <PipelineFields entry={entry ?? null} history={entry?.history ?? []} onChange={(c) => updatePipeline(a.company, c)} />
+                      </div>
                       <p className="mb-2 text-xs text-muted-foreground">{a.reasons.join(" · ")}</p>
                       <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                         {a.people.map((l) => (

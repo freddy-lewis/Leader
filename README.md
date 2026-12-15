@@ -83,6 +83,11 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh?, only?: "linkedin" }` |
 | POST | `/api/enrichment/stop` | Stop the enrichment run going now |
 | DELETE | `/api/enrichment` | Move all enriched data to the recycle bin (`/api/enrichment/:personId` for one person) |
+| PUT | `/api/pipeline/people/:id` | Set a person's pipeline stage, owner, follow-up date, or log a note (`stage: null` removes them) |
+| GET | `/api/pipeline/people/:id/history` | A person's pipeline changes, newest first |
+| POST | `/api/pipeline/people` | Add many people to the pipeline (`{ids, stage?, owner?}`) |
+| GET / PUT | `/api/pipeline/accounts` | Accounts in the pipeline with their history; set one with `{company, stage?, owner?, followUp?, note?}` |
+| GET / PUT | `/api/settings/team` | Team members who can own leads (`{value: {members}}`) |
 | GET / PUT | `/api/settings/icp` | The ideal customer profile used by Leads and Accounts (`{value}`, `null` for the defaults) |
 | GET | `/api/career-moves` | Each person's answers at every event next to their current job (career history) |
 | GET | `/api/recycle-bin/enrichment` | Enriched data in the recycle bin |

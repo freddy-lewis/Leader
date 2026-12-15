@@ -84,6 +84,24 @@ export const ACCOUNTS_INFO: FeatureInfo = {
   ),
 }
 
+export const FOLLOW_UPS_INFO: FeatureInfo = {
+  title: "Follow-ups",
+  body: (
+    <>
+      <p>
+        Leader keeps your sales pipeline: every person or company you hand to the team gets a stage (To contact, Contacted, Meeting,
+        Opportunity, then Won, Lost or Not now), an owner from your <strong>Team</strong> and a next follow-up date. Set them in anyone’s
+        profile, on a company in Accounts, or add a whole filtered list from Leads.
+      </p>
+      <p>
+        A new stage books the next follow-up for you: 2 days for To contact, 7 after Contacted, 3 after a Meeting, 14 for an Opportunity;
+        change the date whenever you like. <strong>Gone quiet</strong> lists anything open for {21} days or more since its last change with
+        nothing booked this week. Every change is kept with its date, so later Leader can show which events led to meetings and deals.
+      </p>
+    </>
+  ),
+}
+
 export const CAREER_MOVES_INFO: FeatureInfo = {
   title: "Career moves",
   body: (

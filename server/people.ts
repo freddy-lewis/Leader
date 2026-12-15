@@ -619,6 +619,16 @@ export function applyReview(review: unknown) {
 
 // ---------- Per-person overrides ----------
 
+/** A person's pipeline entry as stored (JSON in person_overrides), or null. */
+function parsePipeline(v: string | null): { stage: string; owner: string; followUp: string | null; updatedAt: string } | null {
+  if (!v) return null
+  try {
+    return JSON.parse(v) as { stage: string; owner: string; followUp: string | null; updatedAt: string }
+  } catch {
+    return null
+  }
+}
+
 /** Fields that can be set by hand for one person, and the classification whose groups they take. */
 const PERSON_GROUPS = { seniority: "role", roleGroup: "roleGroup" } as const
 export type PersonGroupField = keyof typeof PERSON_GROUPS
@@ -711,7 +721,7 @@ export function tagPeople(body: Record<string, unknown>) {
 }
 
 /** Every identity key of one person (e:<email>, l:<linkedin>); null if there's no such person. */
-function identityKeys(id: string) {
+export function identityKeys(id: string) {
   const person = db.prepare("SELECT linkedin FROM people WHERE id = ?").get(id) as { linkedin: string } | undefined
   if (!person) return null
   const emails = (db.prepare("SELECT email FROM person_emails WHERE person_id = ?").all(id) as { email: string }[]).map((r) => r.email)
@@ -719,7 +729,7 @@ function identityKeys(id: string) {
 }
 
 /** Replace one field under the given identity keys (null clears it). Call inside a transaction for many people. */
-function writeOverride(keys: string[], field: string, value: string | null) {
+export function writeOverride(keys: string[], field: string, value: string | null) {
   const del = db.prepare("DELETE FROM person_overrides WHERE key = ? AND field = ?")
   const ins = db.prepare("INSERT INTO person_overrides (key, field, value, updated_at) VALUES (?, ?, ?, ?)")
   const now = new Date().toISOString()
@@ -1070,6 +1080,8 @@ export function listPeople() {
       tags: tagsOf(p),
       enrichment,
       note: overrideOf(p, "note") ?? "",
+      // Sales pipeline: stage, owner and next follow-up date, or null when not in it.
+      pipeline: parsePipeline(overrideOf(p, "pipeline")),
       firstSeenAt: p.first_seen_at,
       registrations: regsBy.get(p.id) ?? [],
     }

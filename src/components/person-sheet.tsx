@@ -13,6 +13,7 @@ import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Regist
 import { InfoTip } from "@/components/info-tip"
 import { PersonLabels } from "@/components/person-labels"
 import { PersonEnrichment } from "@/components/person-enrichment"
+import { PersonPipeline } from "@/components/pipeline-fields"
 import { ROLE_INFO, SENIORITY_INFO, type FeatureInfo } from "@/lib/feature-info"
 import { personTopics } from "@/lib/topics"
 
@@ -168,6 +169,8 @@ function PersonDetail({
         )}
 
         <PersonLabels person={p} suggestions={tagSuggestions} onUpdated={onUpdated} />
+
+        <PersonPipeline key={`pipeline-${p.id}`} person={p} onUpdated={onUpdated} />
 
         <PersonEnrichment person={p} onUpdated={onUpdated} />
 
