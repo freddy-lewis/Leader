@@ -29,6 +29,7 @@ import { api } from "@/lib/api"
 import type { Dataset } from "@/lib/csv"
 import { formatEventDate, type LeaderEvent } from "@/lib/events"
 import { PageHeader } from "@/pages/events-page"
+import { offerLookup } from "@/lib/enrichment"
 
 interface GuestListSummary {
   id: string
@@ -301,6 +302,7 @@ function ImportStep({
           ".",
       )
       onDone(saved.id)
+      offerLookup(saved.id) // asks whether to look up anyone on it who hasn't been yet
     } catch (e) {
       toast.error(`Couldn’t save the guest list: ${(e as Error).message}`)
       setSaving(false)

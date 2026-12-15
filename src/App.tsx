@@ -3,6 +3,7 @@ import { ToastContainer, toast } from "react-toastify"
 import { MoonIcon, SunIcon } from "lucide-react"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { LookupOffer } from "@/components/lookup-offer"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -142,6 +143,7 @@ export default function App() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <LookupOffer />
       <ToastContainer
         position="bottom-right"
         autoClose={4000}
