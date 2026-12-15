@@ -80,6 +80,8 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
           "companies",
           "new_companies",
           "hot_companies",
+          "via_guest_invite",
+          "found_via",
           ...["sourced", "influenced"].flatMap((k) => [`${k}_meetings`, `${k}_opportunities`, `${k}_opportunity_value`, `${k}_won`, `${k}_won_value`]),
           "currency",
         ],
@@ -93,6 +95,8 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
           String(i.companies),
           String(i.newCompanies),
           i.hotCompanies.join("; "),
+          String(i.viaInvite),
+          i.channels.map((c) => `${c.source} ${c.people}`).join("; "),
           ...[i.sourced, i.influenced].flatMap((t) => [t.meeting, t.opportunity, t.opportunityValue, t.won, t.wonValue].map(String)),
           currency,
         ]),
@@ -285,6 +289,16 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
                             </ul>
                           ) : (
                             <p className="text-sm text-muted-foreground">None yet.</p>
+                          )}
+                        </div>
+                        <div>
+                          <h3 className="mb-1.5 text-sm font-medium">How they found it</h3>
+                          {i.channels.length || i.viaInvite ? (
+                            <p className="text-sm">
+                              {[...i.channels.slice(0, 8).map((c) => `${c.source} ${n(c.people)}`), ...(i.viaInvite ? [`another guest’s invite ${n(i.viaInvite)}`] : [])].join(" · ")}
+                            </p>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">This guest list doesn’t say.</p>
                           )}
                         </div>
                         <div>

@@ -11,6 +11,7 @@ import { capitalize, cn } from "@/lib/utils"
 import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { InfoTip } from "@/components/info-tip"
+import { PersonEngagement } from "@/components/person-engagement"
 import { PersonLabels } from "@/components/person-labels"
 import { PersonEnrichment } from "@/components/person-enrichment"
 import { PersonPipeline } from "@/components/pipeline-fields"
@@ -209,6 +210,8 @@ function PersonDetail({
           )}
         </section>
 
+        <PersonEngagement person={p} events={events} />
+
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Event timeline</h3>
           <Timeline person={p} events={events} />
@@ -223,6 +226,8 @@ function PersonDetail({
                   <div className="font-medium">{r.eventName ?? r.fileName}</div>
                   <div className="text-xs text-muted-foreground">
                     {r.eventDate ? fmt(r.eventDate) : r.eventId ? "No date" : "Not linked to an event"}
+                    {r.source && ` · via ${r.source}`}
+                    {r.referredByName && ` · invited by ${r.referredByName}`}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">

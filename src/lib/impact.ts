@@ -59,6 +59,10 @@ export interface EventImpact {
   companies: number
   newCompanies: number
   hotCompanies: string[]
+  /** How the people who came found the event, biggest first (only lists that say). */
+  channels: { source: string; people: number }[]
+  /** Came through another guest's invite link. */
+  viaInvite: number
   sourced: Tally
   influenced: Tally
   credits: Credit[]
@@ -175,6 +179,15 @@ export function eventImpact(
         companies: companies.size,
         newCompanies: [...companies].filter((c) => firstCompanyEvent.get(c.toLowerCase()) === event.id).length,
         hotCompanies: [...companies].filter((c) => hotAccounts.has(c)).sort(),
+        ...(() => {
+          const regs = here.map((p) => p.registrations.find((r) => r.eventId === event.id)).filter((r) => !!r)
+          const bySource = new Map<string, number>()
+          for (const r of regs) if (r.source) bySource.set(r.source, (bySource.get(r.source) ?? 0) + 1)
+          return {
+            channels: [...bySource].map(([source, people]) => ({ source, people })).sort((a, b) => b.people - a.people || a.source.localeCompare(b.source)),
+            viaInvite: regs.filter((r) => r.referredById).length,
+          }
+        })(),
         sourced: tally(true),
         influenced: tally(false),
         credits: list.sort((a, b) => MILESTONES.indexOf(b.milestone) - MILESTONES.indexOf(a.milestone) || a.name.localeCompare(b.name)),

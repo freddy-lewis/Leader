@@ -64,6 +64,12 @@ interface ColumnMap {
   engines: number
   experience: number
   roleArea: number
+  utmSource: number
+  referrer: number
+  leadSource: number
+  referredBy: number
+  attendedBefore: number
+  rating: number
 }
 
 /** Work out which columns hold which fields from the header names. */
@@ -92,6 +98,15 @@ export function detectColumns(header: string[]): ColumnMap {
     engines: find(/engines?\b/i, /warehouses?\b/i),
     experience: find(/how long.*(working|data)/i, /\byoe\b/i, /years? of experience/i, /\bexperience\b/i),
     roleArea: find(/best describes your role/i, /role (area|category|type)/i),
+    // How they found the event: Luma's utm_source and referrer, or a sheet's "Lead source".
+    utmSource: find(/^utm[ _-]?source$/i),
+    referrer: find(/^referr?er$/i),
+    leadSource: find(/^lead[ _-]?source$/i, /how did you (hear|find)/i),
+    // Luma's referred_by: the email of the guest whose invite link they used.
+    referredBy: find(/^referred[ _-]?by$/i),
+    attendedBefore: find(/attended.*before/i),
+    // Luma's post-event feedback (1–5).
+    rating: find(/^survey[ _-]?response[ _-]?rating$/i, /^(feedback[ _-]?)?rating$/i),
   }
 }
 
@@ -130,6 +145,36 @@ interface Entry {
   engines: string[]
   experience: string
   roleArea: string
+  source: string
+  referredBy: string
+  attendedBefore: "yes" | "no" | ""
+  rating: number | null
+}
+
+// Tidy channel names so one source isn't counted under several spellings.
+const CHANNELS: [RegExp, string][] = [
+  [/^(g ?mail|e-?mail|mail|newsletter)$/i, "Email"],
+  [/^(lu\.?ma|luma[ .-]?(feed|discover)?|luma\.com|notification)$/i, "Luma"],
+  // Luma's referrer names its city and topic pages ("Bengaluru", "AI").
+  [/^(bengaluru|bangalore|hyderabad|gurgaon|gurugram|delhi|new delhi|mumbai|pune|chennai|india|ai|tech|crypto|data)$/i, "Luma discover"],
+  [/linked ?in|lnkd/i, "LinkedIn"],
+  [/^(google|google\.com)$/i, "Google"],
+  [/substack|sbstck/i, "Substack"],
+  [/whats ?app/i, "WhatsApp"],
+  [/meetup/i, "Meetup"],
+  [/chatgpt|openai/i, "ChatGPT"],
+  [/^(x|x\.com|twitter|t\.co)$/i, "X"],
+  [/slack/i, "Slack"],
+  [/telegram|^t\.me$/i, "Telegram"],
+  [/instagram/i, "Instagram"],
+  [/facebook|^fb$/i, "Facebook"],
+]
+export function channel(value: string) {
+  const v = value.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "").trim()
+  // A sheet's "Lead source: Event" says nothing about how they found it.
+  if (!v || /^events?$/i.test(v)) return ""
+  for (const [re, name] of CHANNELS) if (re.test(v)) return name
+  return v
 }
 
 // Engine answers that say nothing about a specific engine.
@@ -197,6 +242,10 @@ function entriesFrom(listId: string, header: string[], rows: string[][], exclude
       engines: parseEngines(c.engines >= 0 ? (r[c.engines] ?? "") : ""),
       experience: at(c.experience),
       roleArea: at(c.roleArea),
+      source: channel(at(c.utmSource) || at(c.referrer) || at(c.leadSource)),
+      referredBy: at(c.referredBy).includes("@") ? at(c.referredBy).toLowerCase() : "",
+      attendedBefore: /^y/i.test(at(c.attendedBefore)) ? "yes" : /^n/i.test(at(c.attendedBefore)) ? "no" : "",
+      rating: /^[1-5]$/.test(at(c.rating)) ? Number(at(c.rating)) : null,
     })
   }
   return { entries, removed }
@@ -274,7 +323,8 @@ export function rebuildPeople() {
     )
     const insertEmail = db.prepare("INSERT OR IGNORE INTO person_emails (email, person_id) VALUES (?, ?)")
     const insertRegistration = db.prepare(
-      "INSERT INTO registrations (person_id, list_id, status, passes, ticket, organisation, role) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO registrations (person_id, list_id, status, passes, ticket, organisation, role, source, referred_by, attended_before, rating)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
 
     for (const group of groups.values()) {
@@ -301,11 +351,27 @@ export function rebuildPeople() {
       )
       for (const email of emails) insertEmail.run(email, id)
 
-      const byList = new Map<string, { status: string; passes: number; ticket: string; organisation: string; role: string }>()
+      type Reg = Pick<Entry, "status" | "ticket" | "organisation" | "role" | "source" | "referredBy" | "attendedBefore" | "rating"> & { passes: number }
+      const byList = new Map<string, Reg>()
       for (const e of group) {
         const reg = byList.get(e.listId)
-        if (!reg) byList.set(e.listId, { status: e.status, passes: 1, ticket: e.ticket, organisation: e.organisation, role: e.role })
+        if (!reg)
+          byList.set(e.listId, {
+            status: e.status,
+            passes: 1,
+            ticket: e.ticket,
+            organisation: e.organisation,
+            role: e.role,
+            source: e.source,
+            referredBy: e.referredBy,
+            attendedBefore: e.attendedBefore,
+            rating: e.rating,
+          })
         else {
+          reg.source ||= e.source
+          reg.referredBy ||= e.referredBy
+          reg.attendedBefore ||= e.attendedBefore
+          reg.rating ??= e.rating
           reg.passes++
           if (rank(e.status) < rank(reg.status)) reg.status = e.status
           reg.ticket ||= e.ticket
@@ -314,7 +380,8 @@ export function rebuildPeople() {
           reg.role = e.role || reg.role
         }
       }
-      for (const [listId, reg] of byList) insertRegistration.run(id, listId, reg.status, reg.passes, reg.ticket, reg.organisation, reg.role)
+      for (const [listId, reg] of byList)
+        insertRegistration.run(id, listId, reg.status, reg.passes, reg.ticket, reg.organisation, reg.role, reg.source, reg.referredBy, reg.attendedBefore, reg.rating)
     }
   })
 
@@ -880,7 +947,7 @@ export function listPeople() {
   const emails = db.prepare("SELECT email, person_id FROM person_emails ORDER BY email").all() as { email: string; person_id: string }[]
   const regs = db
     .prepare(
-      `SELECT r.person_id, r.status, r.passes, g.id AS list_id, g.file_name,
+      `SELECT r.person_id, r.status, r.passes, r.source, r.referred_by, r.attended_before, r.rating, g.id AS list_id, g.file_name,
               e.id AS event_id, e.name AS event_name, e.date AS event_date
        FROM registrations r
        JOIN guest_lists g ON g.id = r.list_id
@@ -891,6 +958,10 @@ export function listPeople() {
     person_id: string
     status: string
     passes: number
+    source: string
+    referred_by: string
+    attended_before: string
+    rating: number | null
     list_id: string
     file_name: string
     event_id: string | null
@@ -969,8 +1040,16 @@ export function listPeople() {
       status: string
       passes: number
       checkedInAt: string | null
+      source: string
+      referredById: string | null
+      referredByName: string
+      attendedBefore: string
+      rating: number | null
     }[]
   >()
+  // Who referred them: the referrer's email → their person id (the organiser and unknown emails give none).
+  const personByEmail = new Map(emails.map((e) => [e.email, e.person_id]))
+  const nameOf = new Map(people.map((p) => [p.id, p.name]))
   for (const r of regs) {
     const at = checkedInAt(r.person_id, r.event_id)
     regsBy.set(r.person_id, [
@@ -986,9 +1065,24 @@ export function listPeople() {
         passes: r.passes,
         // When they were checked in in Leader; null for Luma check-ins and everyone else.
         checkedInAt: at,
+        source: r.source,
+        referredById: (r.referred_by && personByEmail.get(r.referred_by)) || null,
+        referredByName: (r.referred_by && nameOf.get(personByEmail.get(r.referred_by) ?? "")) || "",
+        attendedBefore: r.attended_before,
+        rating: r.rating,
       },
     ])
   }
+
+  // People who registered through someone's invite link (Luma's referred_by), by the referrer.
+  const referralsBy = new Map<string, { personId: string; name: string; eventId: string | null; eventName: string | null; status: string }[]>()
+  for (const [personId, list] of regsBy)
+    for (const r of list)
+      if (r.referredById && r.referredById !== personId)
+        referralsBy.set(r.referredById, [
+          ...(referralsBy.get(r.referredById) ?? []),
+          { personId, name: nameOf.get(personId) ?? "", eventId: r.eventId, eventName: r.eventName, status: r.status },
+        ])
 
   // Classified groups for each distinct role / organisation. Low-confidence answers count as "Unclear".
   const groups = { role: new Map<string, string>(), roleGroup: new Map<string, string>(), org: new Map<string, string>(), person: new Map<string, string>() }
@@ -1085,6 +1179,7 @@ export function listPeople() {
       pipeline: parsePipeline(overrideOf(p, "pipeline")),
       firstSeenAt: p.first_seen_at,
       registrations: regsBy.get(p.id) ?? [],
+      referrals: referralsBy.get(p.id) ?? [],
     }
   })
 }

@@ -430,6 +430,16 @@ const migrations: string[] = [
   ALTER TABLE enrichments ADD COLUMN checked_at TEXT;
   UPDATE enrichments SET checked_at = enriched_at;
   `,
+
+  // v25: engagement beyond registering, read from the stored guest rows on rebuild: how they
+  // found the event (utm_source / referrer / lead source), who referred them (Luma's
+  // referred_by, an email), "attended before?" answers and Luma's feedback rating.
+  `
+  ALTER TABLE registrations ADD COLUMN source TEXT NOT NULL DEFAULT '';
+  ALTER TABLE registrations ADD COLUMN referred_by TEXT NOT NULL DEFAULT '';
+  ALTER TABLE registrations ADD COLUMN attended_before TEXT NOT NULL DEFAULT '';
+  ALTER TABLE registrations ADD COLUMN rating INTEGER;
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

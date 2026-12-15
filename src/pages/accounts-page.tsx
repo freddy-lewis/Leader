@@ -76,7 +76,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
     downloadCsv(
       "leader-accounts.csv",
       toCSV(
-        ["company", "organisation_type", "score", "tier", "people", "people_who_fit", "decision_makers", "events", "last_registered", "upcoming", "uses", "best_contact", "best_contact_title", "best_contact_email", "best_contact_linkedin", "why", "stage", "owner", "follow_up"],
+        ["company", "organisation_type", "score", "tier", "people", "people_who_fit", "decision_makers", "champions", "events", "last_registered", "upcoming", "uses", "best_contact", "best_contact_title", "best_contact_email", "best_contact_linkedin", "why", "stage", "owner", "follow_up"],
         shown.map((a) => [
           a.company,
           a.orgType ?? "",
@@ -85,6 +85,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
           String(a.people.length),
           String(a.fitPeople),
           String(a.decisionMakers),
+          a.champions.map((l) => l.person.name).join("; "),
           String(a.events),
           a.lastSeen ?? "",
           a.upcoming ? "yes" : "",
@@ -272,12 +273,17 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
                       </div>
                       <p className="mb-2 text-xs text-muted-foreground">{a.reasons.join(" · ")}</p>
                       <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                        {a.people.map((l) => (
+                        {[...a.people].sort((x, y) => Number(y.champion) - Number(x.champion)).map((l) => (
                           <li key={l.person.id}>
                             <button type="button" className="flex w-full items-start justify-between gap-3 text-left hover:text-primary" onClick={() => setSelected(l.person)}>
                               <span className="min-w-0">
                                 <span className="font-medium">{l.person.name}</span>
                                 {l.person.seniority && DECISION_MAKERS.has(l.person.seniority) && <span className="ml-1.5 text-xs text-primary">{l.person.seniority}</span>}
+                                {l.champion && (
+                                  <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Brings colleagues along, or keeps coming and shows up">
+                                    Champion
+                                  </span>
+                                )}
                                 <span className="block truncate text-xs text-muted-foreground">{l.person.role || "No job title"}</span>
                               </span>
                               <ScoreBar fit={l.fit} engagement={l.engagement} score={l.score} />
