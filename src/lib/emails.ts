@@ -1,4 +1,4 @@
-export type EmailKind = "invite" | "reminder" | "test"
+export type EmailKind = "invite" | "reminder" | "test" | "follow-up:hot" | "follow-up:warm" | "follow-up:nurture"
 export type Answer = "yes" | "no"
 
 export interface EmailGuest {
@@ -56,6 +56,7 @@ export interface EmailMessage {
   body: string
   sentAt: string
   test: boolean
+  followUp: boolean // a follow-up after the event: no RSVP buttons
   event: { id: string; name: string; date: string | null; startTime: string; endTime: string; location: string; lumaUrl: string }
   answer: Answer | null
   answeredAt: string | null

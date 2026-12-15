@@ -26,7 +26,7 @@ import { logExport, personData, privacyOverview, stripColumns } from "./privacy.
 import { allHistory, listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
 import { deleteEnrichment, enrichmentStatus, lookupOffer, refreshOffer, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
-import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
+import { answerRsvp, emailOverview, followUpStatus, getMessage, getSend, previewEmail, sendEmails, sendFollowUps } from "./email.ts"
 
 const PORT = Number(process.env.PORT ?? 3001)
 const HOST = "127.0.0.1" // local only: the database holds guests' personal details
@@ -61,6 +61,9 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   // Guest emails (demo outbox: nothing is delivered).
   ["GET", /^\/api\/events\/([\w-]+)\/emails$/, ([id]) => emailOverview(id)],
   ["POST", /^\/api\/events\/([\w-]+)\/emails$/, ([id], body) => sendEmails(id, body)],
+  // Follow-ups after an event, by tier (demo outbox): who's had one, and send to one tier.
+  ["GET", /^\/api\/events\/([\w-]+)\/follow-ups$/, ([id]) => followUpStatus(id)],
+  ["POST", /^\/api\/events\/([\w-]+)\/follow-ups$/, ([id], body) => sendFollowUps(id, body)],
   ["POST", /^\/api\/events\/([\w-]+)\/emails\/preview$/, ([id], body) => previewEmail(id, body)],
   ["GET", /^\/api\/events\/([\w-]+)\/emails\/([\w-]+)$/, ([id, sendId]) => getSend(id, sendId)],
   ["GET", /^\/api\/emails\/([\w-]+)$/, ([id]) => getMessage(id)],

@@ -110,6 +110,8 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/events/:id/emails` | "Send" (save to the outbox) `{ kind: invite \| reminder \| test, subject, body, to? }`; `to` is for tests |
 | POST | `/api/events/:id/emails/preview` | Fill in a draft for the first recipient: `{ kind, subject, body }` |
 | GET | `/api/events/:id/emails/:sendId` | Every email in one send, with RSVP answers |
+| GET | `/api/events/:id/follow-ups` | Follow-ups sent after an event: count per tier and who has had one |
+| POST | `/api/events/:id/follow-ups` | "Send" a follow-up to one tier (saved to the outbox): `{ tier: hot \| warm \| nurture, ids, subject, body }`; skips Do not contact and anyone already followed up |
 | GET | `/api/emails/:id` | One email with its event and RSVP answer |
 | POST | `/api/emails/:id/rsvp` | Record an answer: `{ answer: yes \| no }` |
 | GET | `/api/guest-lists` | List imported guest lists |

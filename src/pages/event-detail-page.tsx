@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, PieChartIcon, ScanLineIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
+import { ArrowLeftIcon, ClipboardListIcon, DownloadIcon, ExternalLinkIcon, HandshakeIcon, ListChecksIcon, MailIcon, PieChartIcon, ScanLineIcon, MailPlusIcon, MapPinIcon, MicIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -19,7 +19,7 @@ import { came, forecastTurnout, percent, showUpRate } from "@/lib/turnout"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, todayISO, type LeaderEvent, type NewEvent, type Speaker } from "@/lib/events"
 import { allTags, eventCount, usePeople, type Person } from "@/lib/people"
-import { approvalsHref, checkinHref, emailsHref, href, mixHref } from "@/lib/router"
+import { approvalsHref, checkinHref, emailsHref, href, mixHref, playbookHref } from "@/lib/router"
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { allTopics } from "@/lib/topics"
 import { cn } from "@/lib/utils"
@@ -166,6 +166,14 @@ export function EventDetailPage({
                 <a href={checkinHref(event.id)}>
                   <ScanLineIcon />
                   Check-in
+                </a>
+              </Button>
+            )}
+            {event.date && (event.registrantCount > 0 || isUpcoming(event)) && (
+              <Button variant="outline" size="sm" asChild>
+                <a href={playbookHref(event.id)}>
+                  <ClipboardListIcon />
+                  Playbook
                 </a>
               </Button>
             )}

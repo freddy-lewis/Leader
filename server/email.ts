@@ -11,7 +11,9 @@ import { db, tx } from "./db.ts"
 import { invitedIds, keysByPerson } from "./people.ts"
 import { doNotContactIds } from "./privacy.ts"
 
-type Kind = "invite" | "reminder" | "test"
+type Kind = "invite" | "reminder" | "test" | `follow-up:${Tier}`
+type Tier = "hot" | "warm" | "nurture"
+const TIERS: Tier[] = ["hot", "warm", "nurture"]
 type Answer = "yes" | "no"
 
 interface EventInfo {
@@ -61,10 +63,22 @@ const tidyName = (name: string) =>
     ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase())
     : name
 
+/** The next event still to come (after this one and not before today), for {next_event_name} / {next_event_date} in follow-ups. */
+function nextEvent(ev: EventInfo) {
+  const today = new Date().toLocaleDateString("en-CA")
+  const after = ev.date && ev.date > today ? ev.date : today
+  return db.prepare("SELECT name, date FROM events WHERE date > ? AND id != ? ORDER BY date LIMIT 1").get(after, ev.id) as
+    | { name: string; date: string }
+    | undefined
+}
+
 /** Fill in {first_name}, {event_name} and the other fields. Unknown {fields} are left as typed. */
 function render(template: string, ev: EventInfo, to: { name: string }) {
   const name = tidyName(to.name.trim())
+  const next = template.includes("{next_event") ? nextEvent(ev) : null
   const values: Record<string, string> = {
+    next_event_name: next?.name ?? "our next event",
+    next_event_date: next ? longDate(next.date) : "soon",
     first_name: name.split(/\s+/)[0] || "there",
     name: name || "there",
     event_name: ev.name,
@@ -114,7 +128,7 @@ function guestStatus(eventId: string) {
   for (const m of db
     .prepare(
       `SELECT m.id, m.key, m.sent_at, s.kind FROM email_messages m JOIN email_sends s ON s.id = m.send_id
-       WHERE m.event_id = ? AND s.kind != 'test' ORDER BY m.sent_at`,
+       WHERE m.event_id = ? AND s.kind IN ('invite', 'reminder') ORDER BY m.sent_at`,
     )
     .all(eventId) as { id: string; key: string; sent_at: string; kind: Kind }[]) {
     const s = sent.get(m.key)
@@ -281,8 +295,8 @@ export function getSend(eventId: string, sendId: string) {
 
 /** One email with its event and the RSVP answer so far: used by the outbox viewer and the RSVP page. */
 export function getMessage(id: string) {
-  const m = db.prepare("SELECT * FROM email_messages WHERE id = ?").get(id) as
-    | { id: string; event_id: string; key: string; name: string; email: string; subject: string; body: string; sent_at: string }
+  const m = db.prepare("SELECT m.*, s.kind FROM email_messages m JOIN email_sends s ON s.id = m.send_id WHERE m.id = ?").get(id) as
+    | { id: string; event_id: string; key: string; name: string; email: string; subject: string; body: string; sent_at: string; kind: Kind }
     | undefined
   if (!m) throw new HttpError(404, "This invitation link isn’t valid.")
   const ev = getEvent(m.event_id)
@@ -297,6 +311,8 @@ export function getMessage(id: string) {
     body: m.body,
     sentAt: m.sent_at,
     test: m.key.startsWith("test:"),
+    // Follow-ups after an event carry no RSVP buttons.
+    followUp: m.kind.startsWith("follow-up"),
     event: {
       id: ev.id,
       name: ev.name,
@@ -309,6 +325,76 @@ export function getMessage(id: string) {
     answer: rsvp?.answer ?? null,
     answeredAt: rsvp?.answered_at ?? null,
   }
+}
+
+// ---------- Follow-ups after an event ----------
+
+/** Who has had a follow-up for this event, and how many per tier. */
+export function followUpStatus(eventId: string) {
+  getEvent(eventId)
+  const rows = db
+    .prepare(
+      `SELECT m.key, s.kind FROM email_messages m JOIN email_sends s ON s.id = m.send_id
+       WHERE m.event_id = ? AND s.kind LIKE 'follow-up:%'`,
+    )
+    .all(eventId) as { key: string; kind: Kind }[]
+  const byPerson = new Map<string, string>()
+  for (const [id, keys] of keysByPerson()) for (const k of keys) byPerson.set(k, id)
+  const sent: Record<Tier, number> = { hot: 0, warm: 0, nurture: 0 }
+  const people = new Set<string>()
+  for (const r of rows) {
+    sent[r.kind.slice("follow-up:".length) as Tier]++
+    const id = byPerson.get(r.key)
+    if (id) people.add(id)
+  }
+  return { sent, people: [...people] }
+}
+
+/**
+ * "Send" a follow-up to one tier of an event's guests (demo outbox, like invites).
+ * Body: { tier: 'hot' | 'warm' | 'nurture', ids, subject, body }. Skips people who weren't
+ * registered for the event, have no email, asked not to be contacted, or already had one.
+ */
+export function sendFollowUps(eventId: string, body: Record<string, unknown>) {
+  const ev = getEvent(eventId)
+  const tier = body.tier as Tier
+  if (!TIERS.includes(tier)) throw new HttpError(400, "tier must be hot, warm or nurture.")
+  const ids = body.ids
+  if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) throw new HttpError(400, "ids must be a list of person ids.")
+  const template = parseTemplate(body)
+  const registered = new Set(
+    (db.prepare("SELECT DISTINCT r.person_id FROM registrations r JOIN guest_lists g ON g.id = r.list_id WHERE g.event_id = ?").all(eventId) as {
+      person_id: string
+    }[]).map((r) => r.person_id),
+  )
+  const done = new Set(followUpStatus(eventId).people)
+  const doNotContact = doNotContactIds()
+  const people = new Map((db.prepare("SELECT id, name, email FROM people").all() as { id: string; name: string; email: string }[]).map((p) => [p.id, p]))
+  const recipients: Recipient[] = []
+  for (const id of new Set(ids as string[])) {
+    const p = people.get(id)
+    if (!p?.email || !registered.has(id) || doNotContact.has(id) || done.has(id)) continue
+    recipients.push({ personId: id, name: p.name, email: p.email, key: `e:${p.email.toLowerCase()}` })
+  }
+  if (!recipients.length) throw new HttpError(400, "Nobody left to follow up in this group.")
+  const sendId = randomUUID()
+  const now = new Date().toISOString()
+  tx(() => {
+    db.prepare("INSERT INTO email_sends (id, event_id, kind, subject, body, recipient_count, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      sendId,
+      eventId,
+      `follow-up:${tier}`,
+      template.subject,
+      template.body,
+      recipients.length,
+      now,
+    )
+    const insert = db.prepare(
+      `INSERT INTO email_messages (id, send_id, event_id, key, name, email, subject, body, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    for (const r of recipients) insert.run(randomUUID(), sendId, eventId, r.key, r.name, r.email, render(template.subject, ev, r), render(template.body, ev, r), now)
+  })
+  return { sendId, recipients: recipients.length, ...followUpStatus(eventId) }
 }
 
 /** Record a guest's answer from the RSVP page. Body: { answer: 'yes' | 'no' }. */
