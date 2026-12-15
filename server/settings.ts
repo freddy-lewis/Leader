@@ -2,7 +2,7 @@ import { HttpError } from "./api.ts"
 import { db } from "./db.ts"
 
 /** Settings the organiser can save. Values are JSON objects; unknown keys are refused. */
-const KEYS = new Set(["icp", "team", "currency"])
+const KEYS = new Set(["icp", "team", "currency", "refreshSnooze"])
 
 function check(key: string) {
   if (!KEYS.has(key)) throw new HttpError(404, `No setting called “${key}”.`)

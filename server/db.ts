@@ -412,6 +412,24 @@ const migrations: string[] = [
   ALTER TABLE account_pipeline ADD COLUMN value REAL;
   ALTER TABLE pipeline_history ADD COLUMN value REAL;
   `,
+
+  // v24: job changes. When a repeat lookup finds a different job title or employer, the old
+  // and new are kept with the date Leader noticed, for Signals. checked_at is when someone
+  // was last looked up (a refresh that finds nothing keeps their last answer but still counts).
+  `
+  CREATE TABLE enrichment_changes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    key         TEXT NOT NULL,      -- identity key looked up ('l:' / 'e:')
+    old_title   TEXT NOT NULL,
+    old_company TEXT NOT NULL,
+    new_title   TEXT NOT NULL,
+    new_company TEXT NOT NULL,
+    detected_at TEXT NOT NULL
+  );
+  CREATE INDEX enrichment_changes_key ON enrichment_changes (key);
+  ALTER TABLE enrichments ADD COLUMN checked_at TEXT;
+  UPDATE enrichments SET checked_at = enriched_at;
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

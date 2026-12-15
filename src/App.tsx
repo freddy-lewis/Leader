@@ -4,6 +4,7 @@ import { MoonIcon, SunIcon } from "lucide-react"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { LookupOffer } from "@/components/lookup-offer"
+import { RefreshOffer } from "@/components/refresh-offer"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -22,6 +23,7 @@ import { LeadsPage } from "@/pages/leads-page"
 import { AccountsPage } from "@/pages/accounts-page"
 import { FollowUpsPage } from "@/pages/follow-ups-page"
 import { ImpactPage } from "@/pages/impact-page"
+import { SignalsPage } from "@/pages/signals-page"
 import { WinBackPage } from "@/pages/win-back-page"
 import { SpeakersPage } from "@/pages/speakers-page"
 import { ApprovalsPage } from "@/pages/approvals-page"
@@ -49,6 +51,7 @@ const TITLES: Record<Route, string> = {
   "/accounts": "Accounts",
   "/follow-ups": "Follow-ups",
   "/impact": "Event impact",
+  "/signals": "Signals",
   "/approvals": "Smart approvals",
   "/mix": "Audience mix",
   "/checkin": "Check-in",
@@ -137,6 +140,7 @@ export default function App() {
             {route === "/accounts" && <AccountsPage events={events} />}
             {route === "/follow-ups" && <FollowUpsPage events={events} />}
             {route === "/impact" && <ImpactPage events={events} />}
+            {route === "/signals" && <SignalsPage events={events} />}
             {route === "/checkin" && <CheckinPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} onChanged={reload} />}
             {route === "/mix" && <AudienceMixPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} />}
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}
@@ -150,6 +154,7 @@ export default function App() {
         </SidebarInset>
       </SidebarProvider>
       <LookupOffer />
+      <RefreshOffer />
       <ToastContainer
         position="bottom-right"
         autoClose={4000}

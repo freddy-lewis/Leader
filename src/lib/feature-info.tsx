@@ -84,6 +84,28 @@ export const ACCOUNTS_INFO: FeatureInfo = {
   ),
 }
 
+export const SIGNALS_INFO: FeatureInfo = {
+  title: "Signals",
+  body: (
+    <>
+      <p>
+        <strong>Job changes</strong> come from looking people up again. When a lookup finds a different job title or employer, Leader
+        keeps the old one and notes the date. Each change shows once, as the most useful of: joined a Hot account, promoted (up the ladder
+        Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder), left an account in your pipeline, new employer, new job
+        title. Spellings of one company count as the same company.
+      </p>
+      <p>
+        <strong>Upcoming events</strong>: an account heats up when 3 or more of its people register for one event; a new decision-maker is
+        a Manager or Executive/Founder registered who hasn’t come to a past event.
+      </p>
+      <p>
+        Once lookups are {30} days old, Leader offers to refresh them when it opens (by LinkedIn, about $0.002 each). A refresh that finds
+        nothing keeps the last answer. Nothing is spent unless you say yes.
+      </p>
+    </>
+  ),
+}
+
 export const IMPACT_INFO: FeatureInfo = {
   title: "Event impact",
   body: (
