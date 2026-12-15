@@ -12,6 +12,7 @@ import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { InfoTip } from "@/components/info-tip"
 import { PersonEngagement } from "@/components/person-engagement"
+import { PersonPrivacy } from "@/components/person-privacy"
 import { PersonLabels } from "@/components/person-labels"
 import { PersonEnrichment } from "@/components/person-enrichment"
 import { PersonPipeline } from "@/components/pipeline-fields"
@@ -29,6 +30,7 @@ export function PersonSheet({
   onSetSeniority,
   onSetRoleGroup,
   onUpdated,
+  onForgotten,
   tagSuggestions,
 }: {
   person: Person | null
@@ -42,6 +44,8 @@ export function PersonSheet({
   onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
   /** Called with the saved person after their tags or note change. */
   onUpdated?: (p: Person) => void
+  /** Called after the person is forgotten for good; without it the page reloads. */
+  onForgotten?: (p: Person) => void
   /** Tags already in use, offered while typing. */
   tagSuggestions?: string[]
 }) {
@@ -49,7 +53,7 @@ export function PersonSheet({
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
         {person && (
-          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} tagSuggestions={tagSuggestions} />
+          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} onForgotten={onForgotten} tagSuggestions={tagSuggestions} />
         )}
       </SheetContent>
     </Sheet>
@@ -63,6 +67,7 @@ function PersonDetail({
   onSetSeniority,
   onSetRoleGroup,
   onUpdated,
+  onForgotten,
   tagSuggestions,
 }: {
   person: Person
@@ -71,6 +76,7 @@ function PersonDetail({
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
   onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
   onUpdated?: (p: Person) => void
+  onForgotten?: (p: Person) => void
   tagSuggestions?: string[]
 }) {
   const [removing, setRemoving] = useState(false)
@@ -242,6 +248,8 @@ function PersonDetail({
             ))}
           </ol>
         </section>
+
+        <PersonPrivacy person={p} onUpdated={onUpdated} onForgotten={onForgotten} />
 
         {onRemove && (
           <section className="flex flex-col gap-2 border-t pt-4">

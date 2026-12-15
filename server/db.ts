@@ -440,6 +440,24 @@ const migrations: string[] = [
   ALTER TABLE registrations ADD COLUMN attended_before TEXT NOT NULL DEFAULT '';
   ALTER TABLE registrations ADD COLUMN rating INTEGER;
   `,
+
+  // v26: privacy. People forgotten for good leave only a one-way fingerprint (sha-256) of each
+  // identity key, so a re-uploaded list skips them without Leader keeping who they were.
+  // privacy_log records forgets, permanent deletes, stripped columns and every export,
+  // never with names or emails.
+  `
+  CREATE TABLE forgotten (
+    fingerprint  TEXT PRIMARY KEY,
+    forgotten_at TEXT NOT NULL
+  );
+  CREATE TABLE privacy_log (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind   TEXT NOT NULL,              -- 'export' | 'forget' | 'purge' | 'strip' | 'access'
+    detail TEXT NOT NULL DEFAULT '',   -- file name, page, or columns; never a name or email
+    count  INTEGER NOT NULL DEFAULT 0, -- rows exported, people forgotten, values removed
+    at     TEXT NOT NULL
+  );
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

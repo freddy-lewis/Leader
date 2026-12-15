@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto"
 import { HttpError } from "./api.ts"
 import { db, tx } from "./db.ts"
 import { invitedIds, keysByPerson } from "./people.ts"
+import { doNotContactIds } from "./privacy.ts"
 
 type Kind = "invite" | "reminder" | "test"
 type Answer = "yes" | "no"
@@ -160,8 +161,9 @@ type Guest = ReturnType<typeof guestStatus>[number]
  * people emailed who haven't answered or registered.
  */
 function recipientsFor(kind: "invite" | "reminder", guests: Guest[]): Recipient[] {
+  const doNotContact = doNotContactIds()
   return guests
-    .filter((g) => g.email && (kind === "invite" ? g.emailsSent === 0 : g.emailsSent > 0 && !g.reminded && !g.answer && !g.registered))
+    .filter((g) => g.email && !doNotContact.has(g.personId) && (kind === "invite" ? g.emailsSent === 0 : g.emailsSent > 0 && !g.reminded && !g.answer && !g.registered))
     .map((g) => ({ personId: g.personId, name: g.name, email: g.email, key: `e:${g.email}` }))
 }
 

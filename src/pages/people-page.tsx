@@ -101,8 +101,13 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
             {p.email}
           </a>
         )}
-        {p.tags.length > 0 && (
+        {(p.tags.length > 0 || p.doNotContact) && (
           <span className="mt-1 flex max-w-72 flex-wrap gap-1" title={p.note || undefined}>
+            {p.doNotContact && (
+              <Badge variant="outline" className="h-4.5 border-destructive/40 px-1.5 text-[11px] font-normal text-destructive">
+                Do not contact
+              </Badge>
+            )}
             {p.tags.map((t) => (
               <Badge key={t} variant="secondary" className="h-4.5 px-1.5 text-[11px] font-normal">
                 {t}
@@ -371,13 +376,14 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       p.seniority ?? "",
       p.orgType ?? "",
       p.tags.join("; "),
+      p.doNotContact ? "yes" : "",
       p.note,
       p.registeredOrganisation,
       p.registeredRole,
       enriched(p)?.location ?? "",
     ])
     const csv = toCSV(
-      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "note", "organisation_at_registration", "role_at_registration", "location"],
+      ["name", "email", "organisation", "role", "all_emails", "linkedin", "event_count", "events", "interests", "engines", "role_group", "seniority", "org_type", "tags", "do_not_contact", "note", "organisation_at_registration", "role_at_registration", "location"],
       rows,
     )
     downloadCsv("people.csv", csv)
@@ -454,6 +460,10 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
               </a>
             </span>,
           )
+        }}
+        onForgotten={(p) => {
+          setSelected(null)
+          setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev)
         }}
         onSetSeniority={async (p, seniority) => {
           const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })

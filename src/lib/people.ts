@@ -73,6 +73,7 @@ export interface Person {
   firstSeenAt: string
   registrations: Registration[] // oldest event first
   referrals: Referral[] // people who registered through their invite link, oldest event first
+  doNotContact: boolean // asked not to be contacted: kept out of emails, leads, the pipeline and lookups
 }
 
 export interface PipelineEntry {

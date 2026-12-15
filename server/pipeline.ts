@@ -1,6 +1,7 @@
 import { HttpError } from "./api.ts"
 import { db, tx } from "./db.ts"
 import { identityKeys, listPeople, writeOverride } from "./people.ts"
+import { doNotContactIds } from "./privacy.ts"
 
 /**
  * The sales pipeline, kept in Leader itself (no CRM): a stage, an owner and a
@@ -108,6 +109,8 @@ export function setPersonPipeline(id: string, body: Record<string, unknown>) {
   const keys = identityKeys(id)
   if (!keys) throw new HttpError(404, "Person not found.")
   if (!keys.length) throw new HttpError(400, "This person has no email or LinkedIn to keep their pipeline under.")
+  if (body.stage !== null && doNotContactIds().has(id) && !personEntry(keys))
+    throw new HttpError(400, "They asked not to be contacted, so they can’t be added to the pipeline.")
   const { entry, note } = next(personEntry(keys), body)
   tx(() => {
     writeOverride(keys, "pipeline", entry ? JSON.stringify(entry) : null)
@@ -125,8 +128,10 @@ export function setPeoplePipeline(body: Record<string, unknown>) {
   if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) throw new HttpError(400, "ids must be an array of person ids.")
   if (ids.length > 5000) throw new HttpError(400, "Too many people at once.")
   let changed = 0
+  const doNotContact = doNotContactIds()
   tx(() => {
     for (const id of ids as string[]) {
+      if (doNotContact.has(id)) continue
       const keys = identityKeys(id)
       if (!keys?.length) continue
       const current = personEntry(keys)

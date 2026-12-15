@@ -84,6 +84,28 @@ export const ACCOUNTS_INFO: FeatureInfo = {
   ),
 }
 
+export const PRIVACY_INFO: FeatureInfo = {
+  title: "Privacy",
+  body: (
+    <>
+      <p>
+        Leader stores every column of every guest list you upload, on this computer. This page shows what it holds, where details go, and
+        a log of every CSV export and deletion (the log never records who).
+      </p>
+      <p>
+        <strong>When someone asks:</strong> open their profile. <em>Do not contact</em> keeps them out of guest emails, Leads and Accounts,
+        the pipeline, Signals and lookups. <em>Download their data</em> gives everything Leader holds on them.{" "}
+        <em>Forget permanently</em> deletes it all and keeps only a one-way fingerprint of their email and LinkedIn, so later uploads skip
+        them.
+      </p>
+      <p>
+        <strong>Stored but never used:</strong> phone and WhatsApp numbers, payment amounts, wallet addresses and ad-click ids that came in
+        with Luma exports or sheets. Removing them blanks Leader’s copy only.
+      </p>
+    </>
+  ),
+}
+
 export const SIGNALS_INFO: FeatureInfo = {
   title: "Signals",
   body: (

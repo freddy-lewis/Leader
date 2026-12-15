@@ -96,6 +96,8 @@ function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean; sk
   const emailsBy = new Map<string, string[]>()
   for (const e of db.prepare("SELECT email, person_id FROM person_emails ORDER BY rowid").all() as { email: string; person_id: string }[])
     emailsBy.set(e.person_id, [...(emailsBy.get(e.person_id) ?? []), e.email])
+  // Asked not to be contacted: never looked up either.
+  const doNotContact = new Set((db.prepare("SELECT key FROM person_overrides WHERE field = 'doNotContact'").all() as { key: string }[]).map((r) => r.key))
   const tagsByKey = new Map<string, string[]>()
   for (const r of db.prepare("SELECT key, value FROM person_overrides WHERE field = 'tags'").all() as { key: string; value: string }[]) {
     try {
@@ -120,7 +122,7 @@ function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean; sk
   for (const p of people) {
     if (wanted && !wanted.has(p.id)) continue
     const keys = [...(emailsBy.get(p.id) ?? []).map((e) => `e:${e}`), ...(p.linkedin ? [`l:${p.linkedin}`] : [])]
-    if (keys.some((k) => tagsByKey.get(k)?.some((t) => t.toLowerCase() === OPT_OUT_TAG))) {
+    if (keys.some((k) => doNotContact.has(k) || tagsByKey.get(k)?.some((t) => t.toLowerCase() === OPT_OUT_TAG))) {
       optedOut++
       continue
     }

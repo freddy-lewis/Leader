@@ -124,4 +124,10 @@ export function downloadCsv(fileName: string, csv: string) {
   a.download = fileName
   a.click()
   URL.revokeObjectURL(url)
+  logExport(fileName, Math.max(0, parseCSV(csv).length - 1))
+}
+
+/** Note a download in the privacy log (file name and row count only). Never blocks the download. */
+export function logExport(file: string, rows: number) {
+  void fetch("/api/privacy/exports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file, rows }) }).catch(() => {})
 }

@@ -16,12 +16,13 @@ import {
   listEvents,
   listGuestLists,
 } from "./api.ts"
-import { listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn, rsvpGuests } from "./people.ts"
+import { forgetPerson, listPeople, listRemoved, purgeRemoved, removePerson, restorePerson, isPersonGroupField, setPersonGroup, isSpeakerField, setSpeaker, isPersonLabelField, setPersonLabel, tagPeople, checkIn, undoCheckIn, rsvpGuests } from "./people.ts"
 import { listClassifications, overrideClassification, parseKind, runStatus, startRun } from "./classify.ts"
 import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { getSetting, putSetting } from "./settings.ts"
 import { listJobChanges } from "./signals.ts"
+import { logExport, personData, privacyOverview, stripColumns } from "./privacy.ts"
 import { allHistory, listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
 import { deleteEnrichment, enrichmentStatus, lookupOffer, refreshOffer, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
@@ -127,6 +128,17 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   // Career moves: what people typed at each event, next to their current job (career history).
   ["GET", /^\/api\/career-moves$/, () => listCareerMoves()],
   ["GET", /^\/api\/recycle-bin$/, () => listRemoved()],
+  // Privacy: overview and log, export logging, stripping unused sensitive columns,
+  // a person's data on request, and forgetting a person for good.
+  ["GET", /^\/api\/privacy$/, () => privacyOverview()],
+  ["POST", /^\/api\/privacy\/exports$/, (_, body) => logExport(body)],
+  ["POST", /^\/api\/privacy\/strip$/, (_, body) => stripColumns(body)],
+  ["GET", /^\/api\/people\/([\w-]+)\/data$/, ([id]) => personData(id)],
+  ["POST", /^\/api\/people\/([\w-]+)\/forget$/, ([id]) => {
+    const forgotten = forgetPerson(id)
+    if (!forgotten) throw new HttpError(404, "Person not found.")
+    return forgotten
+  }],
   ["POST", /^\/api\/recycle-bin\/([\w-]+)\/restore$/, ([id]) => {
     if (!restorePerson(id)) throw new HttpError(404, "Not in the recycle bin.")
   }],
