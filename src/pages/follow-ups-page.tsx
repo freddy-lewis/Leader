@@ -42,7 +42,8 @@ export function FollowUpsPage({ events }: { events: LeaderEvent[] }) {
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
     for (const p of all ?? [])
-      if (p.pipeline)
+      // Asked not to be contacted: no follow-ups for them.
+      if (p.pipeline && !p.doNotContact)
         out.push({ kind: "person", key: p.id, name: p.name, detail: [p.role, p.organisation].filter(Boolean).join(" at "), ...p.pipeline, person: p })
     for (const a of accounts?.values() ?? [])
       out.push({ kind: "account", key: `a:${a.company}`, name: a.company, detail: "Account", stage: a.stage, owner: a.owner, followUp: a.followUp, updatedAt: a.updatedAt, account: a })

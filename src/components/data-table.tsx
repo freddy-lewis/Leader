@@ -54,7 +54,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CellValue } from "@/components/cell-value"
 import { capitalize } from "@/lib/utils"
-import { toCSV, type Dataset } from "@/lib/csv"
+import { downloadCsv, toCSV, type Dataset } from "@/lib/csv"
 
 type Row = string[]
 
@@ -170,12 +170,7 @@ export function DataTable({ data }: { data: Dataset }) {
       cols.map((c) => data.header[colIndex(c.id)]),
       rows,
     )
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }))
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${data.fileName.replace(/\.csv$/i, "")} (filtered).csv`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(`${data.fileName.replace(/\.csv$/i, "")} (filtered).csv`, csv)
   }
 
   return (

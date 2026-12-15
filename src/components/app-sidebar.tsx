@@ -17,6 +17,7 @@ import {
   SettingsIcon,
   TargetIcon,
   TrendingUpIcon,
+  ShieldCheckIcon,
   Trash2Icon,
   UserCheckIcon,
   UsersIcon,
@@ -62,6 +63,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
         { title: "Career moves", icon: TrendingUpIcon, route: "/career-moves" },
         { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
+        { title: "Privacy", icon: ShieldCheckIcon, route: "/privacy" },
       ],
     },
     {

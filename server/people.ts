@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
 import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
@@ -203,7 +203,7 @@ function parseEngines(value: string): string[] {
  * previews. Rows whose status isn't a registration are skipped; rows for
  * people in the recycle bin are skipped and counted.
  */
-function entriesFrom(listId: string, header: string[], rows: string[][], excluded: Set<string>) {
+function entriesFrom(listId: string, header: string[], rows: string[][], excluded: { has(key: string): boolean }) {
   const c = detectColumns(header)
   const entries: Entry[] = []
   let removed = 0
@@ -266,7 +266,7 @@ export function rebuildPeople() {
 
   const entries: Entry[] = []
   const uf = new UnionFind()
-  const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
+  const excluded = excludedKeys()
 
   for (const list of lists) {
     const rows = (guestRows.all(list.id) as { values: string }[]).map((g) => JSON.parse(g.values) as string[])
@@ -392,6 +392,18 @@ export function rebuildPeople() {
 const startup = rebuildPeople()
 console.log(`People master list: ${startup.people} people from ${startup.rows} guest rows.`)
 
+// ---------- People kept off the master list ----------
+
+/** One-way fingerprint of an identity key: lets an upload skip a forgotten person without keeping who they were. */
+export const fingerprint = (key: string) => createHash("sha256").update(`leader-forgotten:${key}`).digest("hex")
+
+/** Keys to skip on rebuilds and imports: people in the recycle bin, and anyone forgotten for good (by fingerprint). */
+function excludedKeys() {
+  const binned = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
+  const forgotten = new Set((db.prepare("SELECT fingerprint FROM forgotten").all() as { fingerprint: string }[]).map((r) => r.fingerprint))
+  return { has: (key: string) => binned.has(key) || (forgotten.size > 0 && forgotten.has(fingerprint(key))) }
+}
+
 // ---------- Recycle bin ----------
 
 /**
@@ -443,47 +455,104 @@ export function restorePerson(removedId: string) {
   return true
 }
 
+/** Record a privacy action. Never pass a name or email: the log is about what was done, not to whom. */
+export function logPrivacy(kind: "export" | "forget" | "purge" | "strip" | "access", detail: string, count: number) {
+  db.prepare("INSERT INTO privacy_log (kind, detail, count, at) VALUES (?, ?, ?, ?)").run(kind, detail.slice(0, 300), count, new Date().toISOString())
+}
+
+/** Stored guest rows belonging to these identity keys, found the same way rebuildPeople() recognises people. */
+export function guestRowsFor(keys: Set<string>) {
+  const matches: { listId: string; position: number }[] = []
+  for (const list of db.prepare("SELECT id, columns FROM guest_lists").all() as { id: string; columns: string }[]) {
+    const c = detectColumns(JSON.parse(list.columns) as string[])
+    for (const g of db.prepare(`SELECT position, "values" FROM guests WHERE list_id = ?`).all(list.id) as { position: number; values: string }[]) {
+      const r = JSON.parse(g.values) as string[]
+      const email = c.email >= 0 ? (r[c.email] ?? "").trim().toLowerCase() : ""
+      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
+      if ((email && keys.has(`e:${email}`)) || (linkedin && keys.has(`l:${linkedin}`))) matches.push({ listId: list.id, position: g.position })
+    }
+  }
+  return matches
+}
+
 /**
- * Permanently delete someone in the recycle bin: their saved details, their
- * excluded emails / LinkedIn, and every row for them in the stored guest lists.
- * This can't be undone. If a guest list that includes them is imported again,
- * they'll come back as a new person.
+ * Delete everything stored under these identity keys: their rows in the stored guest lists,
+ * values set by hand (tags, notes, seniority, pipeline), invites, RSVPs, emails, check-ins,
+ * lookups (and binned lookups), job changes, pipeline history, same-person links and recycle
+ * bin entries. Can't be undone. Call inside a transaction; rebuild people afterwards.
+ */
+function eraseKeys(keys: Set<string>, personId?: string) {
+  const matches = guestRowsFor(keys)
+  const del = db.prepare("DELETE FROM guests WHERE list_id = ? AND position = ?")
+  for (const m of matches) del.run(m.listId, m.position)
+  for (const listId of new Set(matches.map((m) => m.listId)))
+    db.prepare("UPDATE guest_lists SET row_count = (SELECT COUNT(*) FROM guests WHERE list_id = ?) WHERE id = ?").run(listId, listId)
+
+  const emails = [...keys].filter((k) => k.startsWith("e:")).map((k) => k.slice(2))
+  const all = [...keys, ...(personId ? [`p:${personId}`] : [])]
+  const byKey = (sql: string) => {
+    const st = db.prepare(sql)
+    for (const k of all) st.run(k)
+  }
+  byKey("DELETE FROM person_overrides WHERE key = ?")
+  byKey("DELETE FROM event_invites WHERE key = ?")
+  byKey("DELETE FROM event_rsvps WHERE key = ?")
+  byKey("DELETE FROM checkins WHERE key = ?")
+  byKey("DELETE FROM enrichments WHERE key = ?")
+  byKey("DELETE FROM enrichment_changes WHERE key = ?")
+  byKey("DELETE FROM removed_enrichment_rows WHERE key = ?")
+  byKey("DELETE FROM pipeline_history WHERE subject = ?")
+  byKey("DELETE FROM person_links WHERE key_a = ?1 OR key_b = ?1")
+  byKey("DELETE FROM email_messages WHERE key = ?")
+  const mail = db.prepare("DELETE FROM email_messages WHERE lower(email) = ?")
+  for (const e of emails) mail.run(e)
+  // Their recycle bin entries, if any.
+  const binned = new Set<string>()
+  const findBin = db.prepare("SELECT removed_id FROM excluded_people WHERE key = ? AND removed_id IS NOT NULL")
+  for (const k of keys) for (const r of findBin.all(k) as { removed_id: string }[]) binned.add(r.removed_id)
+  byKey("DELETE FROM excluded_people WHERE key = ?")
+  for (const id of binned) db.prepare("DELETE FROM removed_people WHERE id = ?").run(id)
+  return { rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
+}
+
+/**
+ * Permanently delete someone in the recycle bin: their saved details, their excluded
+ * emails / LinkedIn, their rows in the stored guest lists and everything else kept
+ * under their keys. Can't be undone. If a list that includes them is imported again,
+ * they come back as a new person (use forgetPerson to keep them out).
  */
 export function purgeRemoved(removedId: string) {
   const removed = db.prepare("SELECT name FROM removed_people WHERE id = ?").get(removedId) as { name: string } | undefined
   if (!removed) return null
-  const keys = new Set(
-    (db.prepare("SELECT key FROM excluded_people WHERE removed_id = ?").all(removedId) as { key: string }[]).map((r) => r.key),
-  )
-
-  // Find their guest rows the same way rebuildPeople() recognises people.
-  const matches: { listId: string; position: number }[] = []
-  for (const list of db.prepare("SELECT id, columns FROM guest_lists").all() as { id: string; columns: string }[]) {
-    const c = detectColumns(JSON.parse(list.columns) as string[])
-    for (const g of db.prepare(`SELECT position, "values" FROM guests WHERE list_id = ?`).all(list.id) as {
-      position: number
-      values: string
-    }[]) {
-      const r = JSON.parse(g.values) as string[]
-      const email = c.email >= 0 ? (r[c.email] ?? "").trim().toLowerCase() : ""
-      const linkedin = c.linkedin >= 0 ? linkedinSlug(r[c.linkedin] ?? "") : ""
-      if ((email && keys.has(`e:${email}`)) || (linkedin && keys.has(`l:${linkedin}`))) {
-        matches.push({ listId: list.id, position: g.position })
-      }
-    }
-  }
-
-  tx(() => {
-    const del = db.prepare("DELETE FROM guests WHERE list_id = ? AND position = ?")
-    for (const m of matches) del.run(m.listId, m.position)
-    for (const listId of new Set(matches.map((m) => m.listId))) {
-      db.prepare("UPDATE guest_lists SET row_count = (SELECT COUNT(*) FROM guests WHERE list_id = ?) WHERE id = ?").run(listId, listId)
-    }
-    db.prepare("DELETE FROM excluded_people WHERE removed_id = ?").run(removedId)
+  const keys = new Set((db.prepare("SELECT key FROM excluded_people WHERE removed_id = ?").all(removedId) as { key: string }[]).map((r) => r.key))
+  const result = tx(() => {
+    const r = eraseKeys(keys)
     db.prepare("DELETE FROM removed_people WHERE id = ?").run(removedId)
+    logPrivacy("purge", "Deleted forever from the recycle bin", 1)
+    return r
   })
   rebuildPeople()
-  return { name: removed.name, rowsDeleted: matches.length, lists: new Set(matches.map((m) => m.listId)).size }
+  return { name: removed.name, ...result }
+}
+
+/**
+ * Forget a person for good (a deletion request): everything about them is deleted, and only a
+ * one-way fingerprint of each email and LinkedIn is kept, so re-uploaded lists skip them.
+ */
+export function forgetPerson(id: string) {
+  const keys = identityKeys(id)
+  if (!keys) return null
+  const name = (db.prepare("SELECT name FROM people WHERE id = ?").get(id) as { name: string }).name
+  const result = tx(() => {
+    const ins = db.prepare("INSERT OR IGNORE INTO forgotten (fingerprint, forgotten_at) VALUES (?, ?)")
+    const now = new Date().toISOString()
+    for (const k of keys) ins.run(fingerprint(k), now)
+    const r = eraseKeys(new Set(keys), id)
+    logPrivacy("forget", `${r.rowsDeleted} guest ${r.rowsDeleted === 1 ? "row" : "rows"} in ${r.lists} ${r.lists === 1 ? "list" : "lists"}`, 1)
+    return r
+  })
+  rebuildPeople()
+  return { name, ...result }
 }
 
 // ---------- Event invites ----------
@@ -572,8 +641,7 @@ const brief = (p: Listed) => ({
  * details come from each person's most recent event.
  */
 export function previewImport(header: string[], rows: string[][], eventDate: string | null | undefined) {
-  const excluded = new Set((db.prepare("SELECT key FROM excluded_people").all() as { key: string }[]).map((r) => r.key))
-  const { entries, removed } = entriesFrom("new", header, rows, excluded)
+  const { entries, removed } = entriesFrom("new", header, rows, excludedKeys())
 
   // Rows for one person (several passes, or work + personal email) become one group.
   const uf = new UnionFind()
@@ -732,7 +800,7 @@ export function setSpeaker(id: string, field: SpeakerField, value: unknown) {
 const MAX_TAG = 40
 const MAX_TAGS = 20
 const MAX_PERSON_NOTE = 2000
-const PERSON_LABEL_FIELDS = ["tags", "note"] as const
+const PERSON_LABEL_FIELDS = ["tags", "note", "doNotContact"] as const
 export type PersonLabelField = (typeof PERSON_LABEL_FIELDS)[number]
 export const isPersonLabelField = (f: string): f is PersonLabelField => (PERSON_LABEL_FIELDS as readonly string[]).includes(f)
 
@@ -752,6 +820,10 @@ export function parseTags(v: unknown): string[] {
 
 /** Set a person's tags ({ tags: [] } clears them) or note ("" or null clears it). */
 export function setPersonLabel(id: string, field: PersonLabelField, value: unknown) {
+  if (field === "doNotContact") {
+    if (typeof value !== "boolean") throw new Error("doNotContact must be true or false.")
+    return setOverride(id, "doNotContact", value ? "1" : null)
+  }
   if (field === "tags") {
     const tags = parseTags(value ?? [])
     return setOverride(id, "tags", tags.length ? JSON.stringify(tags) : null)
@@ -1175,6 +1247,8 @@ export function listPeople() {
       tags: tagsOf(p),
       enrichment,
       note: overrideOf(p, "note") ?? "",
+      // Asked not to be contacted: kept out of emails, leads, the pipeline and lookups.
+      doNotContact: overrideOf(p, "doNotContact") === "1",
       // Sales pipeline: stage, owner and next follow-up date, or null when not in it.
       pipeline: parsePipeline(overrideOf(p, "pipeline")),
       firstSeenAt: p.first_seen_at,

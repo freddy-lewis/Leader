@@ -60,6 +60,8 @@ export function buildSignals(
   hotAccounts: Set<string>,
   accountPipeline: Map<string, AccountEntry>,
 ): Signal[] {
+  // People who asked not to be contacted don't appear in signals, or in a company's count.
+  people = people.filter((p) => !p.doNotContact)
   const byId = new Map(people.map((p) => [p.id, p]))
   const hot = new Set([...hotAccounts].map(lower))
   const out: Signal[] = []

@@ -17,6 +17,7 @@ import { EventsPage } from "@/pages/events-page"
 import { EventDetailPage } from "@/pages/event-detail-page"
 import { GuestsPage } from "@/pages/guests-page"
 import { PeoplePage } from "@/pages/people-page"
+import { PrivacyPage } from "@/pages/privacy-page"
 import { RecycleBinPage } from "@/pages/recycle-bin-page"
 import { CareerMovesPage } from "@/pages/career-moves-page"
 import { LeadsPage } from "@/pages/leads-page"
@@ -56,6 +57,7 @@ const TITLES: Record<Route, string> = {
   "/mix": "Audience mix",
   "/checkin": "Check-in",
   "/recycle-bin": "Recycle bin",
+  "/privacy": "Privacy",
   "/analytics": "Analytics",
   "/turnout": "Turnout",
   "/topics": "Topic demand",
@@ -145,6 +147,7 @@ export default function App() {
             {route === "/mix" && <AudienceMixPage key={eventId ?? ""} events={events} eventId={eventId} loading={loading} />}
             {route === "/approvals" && <ApprovalsPage key={eventId ?? ""} events={events} eventId={eventId} />}
             {route === "/recycle-bin" && <RecycleBinPage onRestored={reload} />}
+            {route === "/privacy" && <PrivacyPage />}
             {route === "/analytics" && <AnalyticsPage events={events} />}
             {route === "/turnout" && <TurnoutPage events={events} loading={loading} onSaved={reload} />}
             {route === "/topics" && <TopicsPage events={events} />}

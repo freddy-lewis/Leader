@@ -79,7 +79,8 @@ export function scoreLeads(people: Person[], events: LeaderEvent[], icp: Icp): L
   const engines = new Set(icp.engines)
   const counted = countedEvents(events)
 
-  return people.map((p) => {
+  // People who asked not to be contacted aren't leads.
+  return people.filter((p) => !p.doNotContact).map((p) => {
     const record = engagementOf(p, events, counted)
     const reasons: string[] = []
     let fit = 0

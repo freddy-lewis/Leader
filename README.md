@@ -97,6 +97,11 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | GET | `/api/recycle-bin/enrichment` | Enriched data in the recycle bin |
 | POST | `/api/recycle-bin/enrichment/:id/restore` | Put enriched data back (newer lookups are kept) |
 | DELETE | `/api/recycle-bin/enrichment/:id` | Delete enriched data in the recycle bin for good |
+| GET | `/api/privacy` | What Leader holds, Do not contact list, unused sensitive columns, and the export / deletion log |
+| POST | `/api/privacy/exports` | Log a CSV download: `{ file, rows }` |
+| POST | `/api/privacy/strip` | Blank unused sensitive columns in stored lists: `{ columns }` |
+| GET | `/api/people/:id/data` | Everything held about one person (access request) |
+| POST | `/api/people/:id/forget` | Forget a person for good (deletion request) |
 | GET | `/api/people/:id` | One person |
 | POST | `/api/events/:id/checkins` | Check someone in at the door: `{ personId }` → `{ personId, name, checkedInAt, already, luma }` |
 | GET | `/api/events/:id/rsvp-guests` | People who said yes on Leader's RSVP page, with their check-in time |
