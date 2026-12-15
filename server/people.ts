@@ -620,10 +620,11 @@ export function applyReview(review: unknown) {
 // ---------- Per-person overrides ----------
 
 /** A person's pipeline entry as stored (JSON in person_overrides), or null. */
-function parsePipeline(v: string | null): { stage: string; owner: string; followUp: string | null; updatedAt: string } | null {
+type StoredPipeline = { stage: string; owner: string; followUp: string | null; value: number | null; updatedAt: string }
+function parsePipeline(v: string | null): StoredPipeline | null {
   if (!v) return null
   try {
-    return JSON.parse(v) as { stage: string; owner: string; followUp: string | null; updatedAt: string }
+    return { value: null, ...(JSON.parse(v) as Omit<StoredPipeline, "value">) } as StoredPipeline
   } catch {
     return null
   }

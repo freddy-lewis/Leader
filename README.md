@@ -84,6 +84,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/enrichment/stop` | Stop the enrichment run going now |
 | DELETE | `/api/enrichment` | Move all enriched data to the recycle bin (`/api/enrichment/:personId` for one person) |
 | PUT | `/api/pipeline/people/:id` | Set a person's pipeline stage, owner, follow-up date, or log a note (`stage: null` removes them) |
+| GET | `/api/pipeline/history` | Every pipeline change by person and by account, oldest first (Event impact) |
 | GET | `/api/pipeline/people/:id/history` | A person's pipeline changes, newest first |
 | POST | `/api/pipeline/people` | Add many people to the pipeline (`{ids, stage?, owner?}`) |
 | GET / PUT | `/api/pipeline/accounts` | Accounts in the pipeline with their history; set one with `{company, stage?, owner?, followUp?, note?}` |

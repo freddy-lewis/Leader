@@ -84,6 +84,26 @@ export const ACCOUNTS_INFO: FeatureInfo = {
   ),
 }
 
+export const IMPACT_INFO: FeatureInfo = {
+  title: "Event impact",
+  body: (
+    <>
+      <p>
+        <strong>Reach</strong>, for each past event: people who came (a place, not waitlisted), how many it was their first event, Hot
+        leads and decision-makers (Manager or Executive/Founder) among them, and companies in the room, with how many came for the first
+        time.
+      </p>
+      <p>
+        <strong>Pipeline</strong>: when a person or company first reaches Meeting, Opportunity or Won, the step is credited to events.{" "}
+        <strong>Sourced</strong> is the first event that person (or anyone from that company) came to. <strong>Influenced</strong> is every
+        event they came to in the chosen window before the step, so one deal can count for several events; the summary line counts each
+        deal once. Values come from the deal value on Opportunity and Won. If a company is in the pipeline as an account, its people’s
+        steps fold into it so a deal isn’t counted twice.
+      </p>
+    </>
+  ),
+}
+
 export const FOLLOW_UPS_INFO: FeatureInfo = {
   title: "Follow-ups",
   body: (

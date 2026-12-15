@@ -404,6 +404,14 @@ const migrations: string[] = [
   );
   CREATE INDEX pipeline_history_subject ON pipeline_history (subject);
   `,
+
+  // v23: what a deal is worth (in the organiser's currency setting), for opportunities and
+  // won deals, so Event impact can credit events with pipeline value. A person's value is in
+  // their pipeline JSON; accounts and the history get a column.
+  `
+  ALTER TABLE account_pipeline ADD COLUMN value REAL;
+  ALTER TABLE pipeline_history ADD COLUMN value REAL;
+  `,
 ]
 
 const { user_version: current } = db.prepare("PRAGMA user_version").get() as { user_version: number }

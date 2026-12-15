@@ -64,6 +64,7 @@ export interface PipelineEntry {
   stage: Stage
   owner: string
   followUp: string | null // YYYY-MM-DD
+  value: number | null // what the deal is worth, in the currency setting
   updatedAt: string
 }
 

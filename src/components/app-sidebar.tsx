@@ -5,6 +5,7 @@ import {
   Building2Icon,
   CalendarDaysIcon,
   ContactIcon,
+  HandCoinsIcon,
   HeartHandshakeIcon,
   LightbulbIcon,
   ListTodoIcon,
@@ -76,6 +77,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
         { title: "Follow-ups", icon: ListTodoIcon, route: "/follow-ups" },
+        { title: "Event impact", icon: HandCoinsIcon, route: "/impact" },
       ],
     },
     {

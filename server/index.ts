@@ -21,7 +21,7 @@ import { listClassifications, overrideClassification, parseKind, runStatus, star
 import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { getSetting, putSetting } from "./settings.ts"
-import { listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
+import { allHistory, listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
 import { deleteEnrichment, enrichmentStatus, lookupOffer, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
@@ -117,6 +117,8 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/pipeline\/people$/, (_, body) => setPeoplePipeline(body)],
   // Accounts (companies): list with history; set with { company, stage?, owner?, followUp?, note? }.
   ["GET", /^\/api\/pipeline\/accounts$/, () => listAccountPipeline()],
+  // Every pipeline change by person id and by account, oldest first (for Event impact).
+  ["GET", /^\/api\/pipeline\/history$/, () => allHistory()],
   ["PUT", /^\/api\/pipeline\/accounts$/, (_, body) => setAccountPipeline(body)],
   // The organiser's settings (e.g. the ideal customer profile for scoring): { value } or { value: null }.
   ["GET", /^\/api\/settings\/([\w-]+)$/, ([key]) => getSetting(key)],
