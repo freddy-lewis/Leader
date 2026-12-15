@@ -91,7 +91,7 @@ export function parseOutput(output: unknown) {
 
 // ---------- Who to look up ----------
 
-function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean }) {
+function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean; skipBinned?: boolean }) {
   const people = db.prepare("SELECT id, linkedin FROM people ORDER BY name COLLATE NOCASE").all() as { id: string; linkedin: string }[]
   const emailsBy = new Map<string, string[]>()
   for (const e of db.prepare("SELECT email, person_id FROM person_emails ORDER BY rowid").all() as { email: string; person_id: string }[])
@@ -138,7 +138,7 @@ function candidates(opts: { ids?: string[]; retry: boolean; refresh: boolean }) 
     const states = keys.map((k) => stateByKey.get(k)).filter(Boolean)
     const done = states.includes("found") || (states.includes("missing") && !opts.retry)
     if (done && !opts.refresh) continue
-    if (!wanted && !states.length && keys.some((k) => binned.has(k))) {
+    if ((!wanted || opts.skipBinned) && !states.length && keys.some((k) => binned.has(k))) {
       inRecycleBin++
       continue
     }
@@ -248,6 +248,35 @@ export function enrichmentStatus() {
     foundRateEmail: byEmail.n >= 5 ? Number(byEmail.found) / byEmail.n : null,
     maxCostPerPerson: Number(MAX_COST),
     run: run ?? lastRun(),
+  }
+}
+
+/**
+ * After a guest list is imported: who on it has never been looked up, split by how they'd be
+ * looked up (LinkedIn or email), with the costs and hit rates so far, so the organiser can
+ * choose whether to look them up. Spends nothing. People tagged no-enrich, with results in the
+ * recycle bin, or with no email or LinkedIn are left out.
+ */
+export function lookupOffer(listId: string) {
+  const list = db.prepare("SELECT file_name FROM guest_lists WHERE id = ?").get(listId) as { file_name: string } | undefined
+  if (!list) throw new HttpError(404, "Guest list not found.")
+  const ids = (db.prepare("SELECT DISTINCT person_id FROM registrations WHERE list_id = ?").all(listId) as { person_id: string }[]).map((r) => r.person_id)
+  const { pending, optedOut, inRecycleBin } = candidates({ ids, retry: false, refresh: false, skipBinned: true })
+  const s = enrichmentStatus()
+  return {
+    listId,
+    fileName: list.file_name,
+    people: ids.length,
+    configured: s.configured,
+    running: !!s.run?.running,
+    linkedinIds: pending.filter((c) => c.key.startsWith("l:")).map((c) => c.personId),
+    emailIds: pending.filter((c) => c.key.startsWith("e:")).map((c) => c.personId),
+    optedOut,
+    inRecycleBin,
+    avgCostMicroLinkedin: s.avgCostMicroLinkedin,
+    avgCostMicroEmail: s.avgCostMicroEmail,
+    foundRateLinkedin: s.foundRateLinkedin,
+    foundRateEmail: s.foundRateEmail,
   }
 }
 

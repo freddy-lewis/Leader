@@ -59,3 +59,7 @@ export const ENRICHMENT_STARTED = "leader:enrichment-started"
 /** Window event fired when a run finishes or enriched data changes, so pages showing people reload them. */
 export const ENRICHMENT_CHANGED = "leader:enrichment-changed"
 export const announceEnrichment = (event: typeof ENRICHMENT_STARTED | typeof ENRICHMENT_CHANGED) => window.dispatchEvent(new Event(event))
+
+/** Window event fired after a guest list is saved ({ detail: { listId } }): offers to look up the new people on it. */
+export const LIST_IMPORTED = "leader:list-imported"
+export const offerLookup = (listId: string) => window.dispatchEvent(new CustomEvent(LIST_IMPORTED, { detail: { listId } }))

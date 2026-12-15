@@ -22,7 +22,7 @@ import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { getSetting, putSetting } from "./settings.ts"
 import { listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
-import { deleteEnrichment, enrichmentStatus, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
+import { deleteEnrichment, enrichmentStatus, lookupOffer, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
 import { dedupeStatus, mergeOrganisations, setOrgOverride, setOrganisationType, startDedupe } from "./organisations.ts"
 import { answerRsvp, emailOverview, getMessage, getSend, previewEmail, sendEmails } from "./email.ts"
 
@@ -152,6 +152,8 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   // move results to the recycle bin (all, or one person's).
   ["GET", /^\/api\/enrichment$/, () => enrichmentStatus()],
   ["POST", /^\/api\/enrichment\/run$/, (_, body) => startEnrichment(body)],
+  // Who on a just-imported guest list hasn't been looked up, and what it would cost (spends nothing).
+  ["GET", /^\/api\/guest-lists\/([\w-]+)\/lookup-offer$/, ([id]) => lookupOffer(id)],
   ["POST", /^\/api\/enrichment\/stop$/, () => stopEnrichment()],
   ["DELETE", /^\/api\/enrichment$/, () => deleteEnrichment()],
   ["DELETE", /^\/api\/enrichment\/([\w-]+)$/, ([personId]) => deleteEnrichment(personId)],

@@ -90,6 +90,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | GET / PUT | `/api/settings/team` | Team members who can own leads (`{value: {members}}`) |
 | GET / PUT | `/api/settings/icp` | The ideal customer profile used by Leads and Accounts (`{value}`, `null` for the defaults) |
 | GET | `/api/career-moves` | Each person's answers at every event next to their current job (career history) |
+| GET | `/api/guest-lists/:id/lookup-offer` | Who on an imported list hasn't been looked up (by LinkedIn and by email), with costs so far; spends nothing |
 | GET | `/api/recycle-bin/enrichment` | Enriched data in the recycle bin |
 | POST | `/api/recycle-bin/enrichment/:id/restore` | Put enriched data back (newer lookups are kept) |
 | DELETE | `/api/recycle-bin/enrichment/:id` | Delete enriched data in the recycle bin for good |
