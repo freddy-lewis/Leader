@@ -280,6 +280,43 @@ export function lookupOffer(listId: string) {
   }
 }
 
+/** Keys of people found before whose last lookup is at least `days` old. */
+function staleKeys(days: number) {
+  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString()
+  return new Set(
+    (db.prepare("SELECT key FROM enrichments WHERE state = 'found' AND COALESCE(checked_at, enriched_at) < ?").all(cutoff) as { key: string }[]).map((r) => r.key),
+  )
+}
+
+/** How old a lookup can get before Leader offers to refresh it. */
+export const REFRESH_AFTER_DAYS = 30
+
+/**
+ * Should Leader offer a refresh? People found before whose last lookup is 30+ days old,
+ * by LinkedIn and by email, with costs so far. Spends nothing. The organiser can put
+ * the offer off ("refreshSnooze" setting, { until }).
+ */
+export function refreshOffer() {
+  const s = enrichmentStatus()
+  const { pending } = candidates({ retry: true, refresh: true })
+  const stale = staleKeys(REFRESH_AFTER_DAYS)
+  const due = pending.filter((c) => stale.has(c.key))
+  const oldest = db.prepare("SELECT MIN(COALESCE(checked_at, enriched_at)) AS at FROM enrichments WHERE state = 'found'").get() as { at: string | null }
+  const snooze = db.prepare("SELECT value FROM settings WHERE key = 'refreshSnooze'").get() as { value: string } | undefined
+  return {
+    configured: s.configured,
+    running: !!s.run?.running,
+    afterDays: REFRESH_AFTER_DAYS,
+    linkedin: due.filter((c) => c.key.startsWith("l:")).length,
+    email: due.filter((c) => c.key.startsWith("e:")).length,
+    oldestCheck: oldest.at,
+    snoozedUntil: snooze ? ((JSON.parse(snooze.value) as { until?: string }).until ?? null) : null,
+    avgCostMicroLinkedin: s.avgCostMicroLinkedin,
+    avgCostMicroEmail: s.avgCostMicroEmail,
+    changesFound: (db.prepare("SELECT COUNT(*) AS n FROM enrichment_changes").get() as { n: number }).n,
+  }
+}
+
 /** Errors that mean "stop the whole run", not "skip this person". */
 class StopRun extends Error {}
 
@@ -326,6 +363,7 @@ async function lookUp(c: Candidate, signal: AbortSignal): Promise<{ state: Enric
  * - `retry`: look up people treg found nothing for last time again
  * - `refresh`: look up people already enriched again
  * - `only: "linkedin"`: only people with a LinkedIn profile (about a tenth of the cost of email lookups)
+ * - `staleDays` (with `refresh`): only people found before whose last lookup is at least this many days old
  * Returns at once; progress is in enrichmentStatus().run.
  */
 export function startEnrichment(body: Record<string, unknown>) {
@@ -336,7 +374,10 @@ export function startEnrichment(body: Record<string, unknown>) {
   const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string") : undefined
   const { pending: all } = candidates({ ids, retry: body.retry === true || !!ids, refresh: body.refresh === true || !!ids })
   if (body.only !== undefined && body.only !== "linkedin") throw new HttpError(400, 'only must be "linkedin".')
-  const eligible = body.only === "linkedin" ? all.filter((c) => c.key.startsWith("l:")) : all
+  const staleDays = body.staleDays === undefined ? null : Number(body.staleDays)
+  if (staleDays !== null && !(Number.isInteger(staleDays) && staleDays > 0)) throw new HttpError(400, "staleDays must be a whole number above 0.")
+  const stale = staleDays === null ? null : staleKeys(staleDays)
+  const eligible = (body.only === "linkedin" ? all.filter((c) => c.key.startsWith("l:")) : all).filter((c) => !stale || stale.has(c.key))
   const pending = sample !== null ? [...eligible].sort(() => Math.random() - 0.5).slice(0, sample) : eligible
 
   const startedAt = new Date().toISOString()
@@ -351,12 +392,33 @@ export function startEnrichment(body: Record<string, unknown>) {
 /** Look up a queue of people, 4 at a time, saving results and the run's progress as it goes. */
 function execute(status: RunStatus & { id: number }, pending: Candidate[]) {
   const save = db.prepare(
-    `INSERT INTO enrichments (key, state, title, company, seniority, location, linkedin, provider, cost_micro, error, enriched_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO enrichments (key, state, title, company, seniority, location, linkedin, provider, cost_micro, error, enriched_at, checked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET state = excluded.state, title = excluded.title, company = excluded.company,
        seniority = excluded.seniority, location = excluded.location, linkedin = excluded.linkedin, provider = excluded.provider,
-       cost_micro = enrichments.cost_micro + excluded.cost_micro, error = excluded.error, enriched_at = excluded.enriched_at`,
+       cost_micro = enrichments.cost_micro + excluded.cost_micro, error = excluded.error, enriched_at = excluded.enriched_at,
+       checked_at = excluded.checked_at`,
   )
+  const previous = db.prepare("SELECT state, title, company FROM enrichments WHERE key = ?")
+  // A refresh that finds nothing (or fails) keeps the last answer: it only adds the cost and the check time.
+  const keepPrevious = db.prepare("UPDATE enrichments SET cost_micro = cost_micro + ?, checked_at = ? WHERE key = ?")
+  const logChange = db.prepare(
+    "INSERT INTO enrichment_changes (key, old_title, old_company, new_title, new_company, detected_at) VALUES (?, ?, ?, ?, ?, ?)",
+  )
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase()
+  /** Save a lookup's result, noting a job change when someone found before now has a different title or employer. */
+  function record(key: string, r: Awaited<ReturnType<typeof lookUp>>) {
+    const now = new Date().toISOString()
+    const before = previous.get(key) as { state: EnrichState; title: string; company: string } | undefined
+    if (before?.state === "found" && r.state !== "found") {
+      keepPrevious.run(r.costMicro, now, key)
+      return
+    }
+    const f = r.fields
+    if (before?.state === "found" && f && (!same(before.title, f.title) || !same(before.company, f.company)))
+      logChange.run(key, before.title, before.company, f.title, f.company, now)
+    save.run(key, r.state, f?.title ?? "", f?.company ?? "", f?.seniority ?? "", f?.location ?? "", f?.linkedin ?? "", r.provider, r.costMicro, r.error ?? "", now, now)
+  }
   const progress = db.prepare(
     "UPDATE enrichment_runs SET done = ?, found = ?, missing = ?, failed = ?, spent_micro = ?, last_error = ?, stopped = ? WHERE id = ?",
   )
@@ -372,8 +434,7 @@ function execute(status: RunStatus & { id: number }, pending: Candidate[]) {
         for (let c = queue.shift(); c && !status.stopped; c = queue.shift()) {
           try {
             const r = await lookUp(c, abort.signal)
-            const f = r.fields
-            save.run(c.key, r.state, f?.title ?? "", f?.company ?? "", f?.seniority ?? "", f?.location ?? "", f?.linkedin ?? "", r.provider, r.costMicro, r.error ?? "", new Date().toISOString())
+            record(c.key, r)
             status.spentMicro += r.costMicro
             if (r.state === "found") status.found++
             else if (r.state === "missing") status.missing++

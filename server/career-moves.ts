@@ -13,6 +13,44 @@ import { listPeople } from "./people.ts"
 /** Seniority levels that form a ladder, lowest first. Product/DevRel and Non-technical are off the ladder. */
 const LADDER = ["Student", "Engineer", "Senior/Lead engineer", "Manager", "Executive/Founder"]
 
+/** Job titles (normalised) → seniority, from title-only answers; low-confidence answers are "Unclear". */
+export function titleSeniority() {
+  return new Map(
+    (
+      db.prepare("SELECT input, label, confidence, source FROM classifications WHERE kind = 'role'").all() as {
+        input: string
+        label: string
+        confidence: number | null
+        source: string
+      }[]
+    ).map((c) => [c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear"]),
+  )
+}
+
+/** Seniority ladder position (-1 when off the ladder or unknown). */
+export const ladderRank = (s: string | null | undefined) => (s ? LADDER.indexOf(s) : -1)
+
+/**
+ * Loose company comparison: merged names, then the way merging groups names (case, punctuation,
+ * legal suffixes ignored), then one name the start of the other or the same distinctive first
+ * word. Leans towards "same" so a change of employer means a real move.
+ */
+export function companyMatcher() {
+  const companies = companyNames()
+  const companyOf = (o: string) => (o ? (companies.get(normalise(o)) ?? o.trim()) : "")
+  const sameCompany = (a: string, b: string) => {
+    const ca = companyOf(a)
+    const cb = companyOf(b)
+    if (ca === cb || groupKey(ca) === groupKey(cb) || groupKey(a) === groupKey(b)) return true
+    const [ka, kb] = [groupKey(ca), groupKey(cb)].sort((x, y) => x.length - y.length)
+    if (ka.length >= 3 && kb.startsWith(ka)) return true
+    const firstWord = (x: string) => normalise(x).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0] ?? ""
+    const fa = firstWord(ca)
+    return fa.length >= 4 && fa === firstWord(cb)
+  }
+  return { companyOf, sameCompany }
+}
+
 export interface CareerStep {
   organisation: string
   role: string
@@ -25,33 +63,8 @@ export interface CareerStep {
 }
 
 export function listCareerMoves() {
-  // Job titles grouped by seniority (title-only answers), for "seniority then".
-  const seniorityOf = new Map(
-    (
-      db.prepare("SELECT input, label, confidence, source FROM classifications WHERE kind = 'role'").all() as {
-        input: string
-        label: string
-        confidence: number | null
-        source: string
-      }[]
-    ).map((c) => [c.input, c.source === "manual" || (c.confidence ?? 0) >= MIN_CONFIDENCE ? c.label : "Unclear"]),
-  )
-  const companies = companyNames()
-  const companyOf = (o: string) => (o ? (companies.get(normalise(o)) ?? o.trim()) : "")
-  // Old spellings may no longer be in the merged names (those follow current employers), so also
-  // compare the way merging groups names: case, punctuation and legal suffixes ignored.
-  const sameCompany = (a: string, b: string) => {
-    const ca = companyOf(a)
-    const cb = companyOf(b)
-    if (ca === cb || groupKey(ca) === groupKey(cb) || groupKey(a) === groupKey(b)) return true
-    // "SAP Labs" / "SAP", "Yotta Data Centers" / "Yotta Data Services": one name starts with the
-    // other, or they share a distinctive first word. Leans towards "same" so New employer means a real move.
-    const [ka, kb] = [groupKey(ca), groupKey(cb)].sort((x, y) => x.length - y.length)
-    if (ka.length >= 3 && kb.startsWith(ka)) return true
-    const firstWord = (x: string) => normalise(x).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0] ?? ""
-    const fa = firstWord(ca)
-    return fa.length >= 4 && fa === firstWord(cb)
-  }
+  const seniorityOf = titleSeniority()
+  const { sameCompany } = companyMatcher()
 
   const regs = db
     .prepare(

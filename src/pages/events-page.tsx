@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { ArrowLeftIcon, CalendarPlusIcon, DownloadIcon, HandshakeIcon, MailPlusIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, UserCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
+import { ArrowLeftIcon, CalendarPlusIcon, DownloadIcon, HandshakeIcon, MailPlusIcon, MapPinIcon, MoreHorizontalIcon, TagsIcon, Trash2Icon, TriangleAlertIcon, UserCheckIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -105,6 +105,29 @@ export function EventsPage({
             <ToggleGroupItem value="past">Past · {past.length}</ToggleGroupItem>
             <ToggleGroupItem value="all">All · {events.length}</ToggleGroupItem>
           </ToggleGroup>
+
+          {filter !== "upcoming" && (() => {
+            // Past dated events with no guest list quietly undercount every report (reach, regulars, impact).
+            const missing = past.filter((e) => e.date && !e.listCount)
+            return missing.length ? (
+              <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
+                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                <p>
+                  {missing.length === 1 ? "1 past event has" : `${missing.length} past events have`} no guest list:{" "}
+                  {missing.map((e, i) => (
+                    <span key={e.id}>
+                      {i > 0 && ", "}
+                      <a href={eventHref(e.id)} className="font-medium hover:underline">
+                        {e.name}
+                      </a>
+                    </span>
+                  ))}
+                  . Reports count nobody from {missing.length === 1 ? "it" : "them"}, so attendance, regulars and event impact read low. Upload
+                  the list on the Guest list page.
+                </p>
+              </div>
+            ) : null
+          })()}
 
           {shown.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">

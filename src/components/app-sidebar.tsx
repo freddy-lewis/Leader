@@ -12,6 +12,7 @@ import {
   MailIcon,
   PieChartIcon,
   MicIcon,
+  RadarIcon,
   ScanLineIcon,
   SettingsIcon,
   TargetIcon,
@@ -76,6 +77,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       items: [
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
+        { title: "Signals", icon: RadarIcon, route: "/signals" },
         { title: "Follow-ups", icon: ListTodoIcon, route: "/follow-ups" },
         { title: "Event impact", icon: HandCoinsIcon, route: "/impact" },
       ],
