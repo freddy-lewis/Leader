@@ -26,6 +26,7 @@ export interface HistoryItem {
   stage: Stage | null
   owner: string
   followUp: string | null
+  value: number | null
   note: string
   at: string
 }
@@ -35,6 +36,7 @@ export interface AccountEntry {
   stage: Stage
   owner: string
   followUp: string | null
+  value: number | null
   updatedAt: string
   history: HistoryItem[]
 }
@@ -44,6 +46,7 @@ export interface PipelineChange {
   stage?: Stage | null
   owner?: string
   followUp?: string | null
+  value?: number | null
   note?: string
 }
 
@@ -113,4 +116,42 @@ export function useAccountPipeline() {
     })
   }
   return { accounts, update }
+}
+
+// ---------- Money ----------
+
+/** Currencies deal values can be in; rupees by default (the events are in Bengaluru). */
+export const CURRENCIES = [
+  { code: "INR", label: "₹ Indian rupee", locale: "en-IN" },
+  { code: "USD", label: "$ US dollar", locale: "en-US" },
+  { code: "EUR", label: "€ Euro", locale: "en-IE" },
+  { code: "GBP", label: "£ Pound sterling", locale: "en-GB" },
+] as const
+export type Currency = (typeof CURRENCIES)[number]["code"]
+const CURRENCY_CHANGED = "leader:currency-changed"
+
+/** A deal value as money: "₹12,00,000", or "₹12L" with compact. */
+export function money(value: number, currency: Currency, compact = false) {
+  const c = CURRENCIES.find((x) => x.code === currency) ?? CURRENCIES[0]
+  return new Intl.NumberFormat(c.locale, { style: "currency", currency: c.code, maximumFractionDigits: compact ? 1 : 0, notation: compact ? "compact" : "standard" }).format(value)
+}
+
+/** The organiser's currency (the "currency" setting), and a way to change it. */
+export function useCurrency() {
+  const [currency, setCurrency] = useState<Currency>("INR")
+  useEffect(() => {
+    const load = () =>
+      api<{ value: { code: Currency } | null }>("GET", "/settings/currency")
+        .then((r) => setCurrency(r.value?.code ?? "INR"))
+        .catch(() => {})
+    load()
+    window.addEventListener(CURRENCY_CHANGED, load)
+    return () => window.removeEventListener(CURRENCY_CHANGED, load)
+  }, [])
+  async function save(code: Currency) {
+    await api("PUT", "/settings/currency", { value: { code } })
+    setCurrency(code)
+    window.dispatchEvent(new Event(CURRENCY_CHANGED))
+  }
+  return { currency, save }
 }

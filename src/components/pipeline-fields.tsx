@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api"
 import { parseDate } from "@/lib/events"
 import type { Person } from "@/lib/people"
-import { dueOf, STAGES, stageLabel, useTeam, type HistoryItem, type PipelineChange, type Stage } from "@/lib/pipeline"
+import { dueOf, money, STAGES, stageLabel, useCurrency, useTeam, type HistoryItem, type PipelineChange, type Stage } from "@/lib/pipeline"
 import { cn } from "@/lib/utils"
 
 const NONE = "__none"
@@ -49,11 +49,12 @@ export function PipelineFields({
   history,
   onChange,
 }: {
-  entry: { stage: Stage; owner: string; followUp: string | null } | null
+  entry: { stage: Stage; owner: string; followUp: string | null; value: number | null } | null
   history: HistoryItem[] | null
   onChange: (change: PipelineChange) => Promise<void>
 }) {
   const { team } = useTeam()
+  const { currency } = useCurrency()
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -123,6 +124,9 @@ export function PipelineFields({
           </div>
         </label>
       )}
+      {entry && (entry.stage === "opportunity" || entry.stage === "won" || entry.value !== null) && (
+        <DealValue key={String(entry.value)} value={entry.value} disabled={busy} onSave={(v) => change({ value: v })} />
+      )}
       {entry && (
         <form
           className="flex gap-2"
@@ -144,12 +148,42 @@ export function PipelineFields({
               <span className="text-muted-foreground">{when(h.at)} · </span>
               {h.stage ? stageLabel(h.stage) : "Taken out of the pipeline"}
               {h.owner && <span className="text-muted-foreground"> · {h.owner}</span>}
+              {h.value !== null && h.value !== undefined && <span className="text-muted-foreground"> · {money(h.value, currency)}</span>}
               {h.note && <div className="text-muted-foreground italic">“{h.note}”</div>}
             </li>
           ))}
         </ol>
       )}
     </div>
+  )
+}
+
+/** What the deal is worth, saved when the field loses focus or on Enter. */
+function DealValue({ value, disabled, onSave }: { value: number | null; disabled: boolean; onSave: (v: number | null) => Promise<void> }) {
+  const { currency } = useCurrency()
+  const [draft, setDraft] = useState(value === null ? "" : String(value))
+  const commit = () => {
+    const clean = draft.replace(/[^\d.]/g, "")
+    const v = clean ? Number(clean) : null
+    if (v !== value && (v === null || Number.isFinite(v))) void onSave(v)
+  }
+  return (
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      Deal value ({currency})
+      <div className="flex items-center gap-2">
+        <Input
+          inputMode="decimal"
+          className="h-8 w-40 text-foreground tabular-nums"
+          placeholder="e.g. 1200000"
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && commit()}
+        />
+        {value !== null && <span>{money(value, currency)}</span>}
+      </div>
+    </label>
   )
 }
 
