@@ -1,5 +1,5 @@
 import { normalise } from "./classify.ts"
-import { companyMatcher, ladderRank, titleSeniority } from "./career-moves.ts"
+import { companyMatcher, ladderRank, listCareerMoves, titleSeniority } from "./career-moves.ts"
 import { db } from "./db.ts"
 
 /**
@@ -44,4 +44,35 @@ export function listJobChanges() {
     })
   }
   return out
+}
+
+/**
+ * Moves since registration: people whose current employer (from a lookup) differs from the
+ * organisation they gave at their last registration. Leader can't date the move itself, so
+ * it's dated by the lookup that found it. Signals uses these for champions only.
+ */
+export function listRegistrationMoves() {
+  const { companyOf } = companyMatcher()
+  return listCareerMoves().people.flatMap((p) => {
+    const last = p.history.findLast((h) => h.organisation)
+    if (!p.changedEmployer || !p.now || !last) return []
+    return [
+      {
+        personId: p.id,
+        oldTitle: last.role,
+        oldCompany: last.organisation,
+        newTitle: p.now.title,
+        newCompany: p.now.company,
+        oldCompanyKey: companyOf(last.organisation),
+        newCompanyKey: companyOf(p.now.company),
+        detectedAt: p.now.lookedUpAt,
+        /** Date of the last event they gave the old employer at. */
+        lastSeenAt: last.to,
+        seniorityBefore: p.seniorityThen,
+        seniorityAfter: p.seniorityNow,
+        newEmployer: true,
+        promoted: p.movedUp,
+      },
+    ]
+  })
 }

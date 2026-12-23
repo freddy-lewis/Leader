@@ -83,6 +83,7 @@ Other scripts: `npm run build` (production build to `dist/`), `npm run lint`. Se
 | POST | `/api/enrichment/run` | Start enrichment: `{ sample?, ids?, retry?, refresh?, staleDays?, only?: "linkedin" }` |
 | GET | `/api/enrichment/refresh-offer` | People whose lookups are 30+ days old, by LinkedIn and email, with costs (spends nothing) |
 | GET | `/api/signals/job-changes` | Job changes noticed on repeat lookups, newest first |
+| GET | `/api/signals/registration-moves` | People whose current employer differs from their last registration, dated by the lookup |
 | POST | `/api/enrichment/stop` | Stop the enrichment run going now |
 | DELETE | `/api/enrichment` | Move all enriched data to the recycle bin (`/api/enrichment/:personId` for one person) |
 | PUT | `/api/pipeline/people/:id` | Set a person's pipeline stage, owner, follow-up date, or log a note (`stage: null` removes them) |

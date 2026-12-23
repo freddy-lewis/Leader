@@ -21,7 +21,7 @@ import { listClassifications, overrideClassification, parseKind, runStatus, star
 import { listCareerMoves } from "./career-moves.ts"
 import { db, dbPath } from "./db.ts"
 import { getSetting, putSetting } from "./settings.ts"
-import { listJobChanges } from "./signals.ts"
+import { listJobChanges, listRegistrationMoves } from "./signals.ts"
 import { logExport, personData, privacyOverview, stripColumns } from "./privacy.ts"
 import { allHistory, listAccountPipeline, personHistory, setAccountPipeline, setPeoplePipeline, setPersonPipeline } from "./pipeline.ts"
 import { deleteEnrichment, enrichmentStatus, lookupOffer, refreshOffer, listRemovedEnrichments, purgeEnrichments, restoreEnrichments, resumeEnrichment, startEnrichment, stopEnrichment } from "./enrich.ts"
@@ -174,6 +174,7 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/enrichment\/refresh-offer$/, () => refreshOffer()],
   // Job changes noticed on repeat lookups, newest first (for Signals).
   ["GET", /^\/api\/signals\/job-changes$/, () => listJobChanges()],
+  ["GET", /^\/api\/signals\/registration-moves$/, () => listRegistrationMoves()],
   // Who on a just-imported guest list hasn't been looked up, and what it would cost (spends nothing).
   ["GET", /^\/api\/guest-lists\/([\w-]+)\/lookup-offer$/, ([id]) => lookupOffer(id)],
   ["POST", /^\/api\/enrichment\/stop$/, () => stopEnrichment()],
