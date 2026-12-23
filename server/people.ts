@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { db, tx } from "./db.ts"
 import { KINDS, MIN_CONFIDENCE, normalise, personState } from "./classify.ts"
+import { companyMatcher } from "./career-moves.ts"
 import { companyNames } from "./organisations.ts"
 import { enrichmentsByKey, type Enrichment } from "./enrich.ts"
 
@@ -1203,6 +1204,7 @@ export function listPeople() {
   }
 
   const companies = companyNames()
+  const { sameCompany } = companyMatcher()
 
   return people.map((p) => {
     const enrichment = enrichmentOf(p)
@@ -1224,6 +1226,13 @@ export function listPeople() {
       role,
       // What they typed at registration (most recent), kept for their profile.
       registeredOrganisation: p.organisation,
+      // That organisation merged with its other spellings, to tell who has left a company. When it's
+      // loosely the same company as where they work now ("SG" / "Societe Generale …"), it's that company.
+      registeredCompany: !p.organisation
+        ? ""
+        : current?.company && p.organisation !== organisation && sameCompany(p.organisation, organisation)
+          ? (companies.get(normalise(organisation)) ?? organisation.trim())
+          : (companies.get(normalise(p.organisation)) ?? p.organisation.trim()),
       registeredRole: p.role,
       engines: JSON.parse(p.engines) as string[],
       experience: p.experience,
