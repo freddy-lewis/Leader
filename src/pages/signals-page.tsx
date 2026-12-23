@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PersonSheet } from "@/components/person-sheet"
 import { StageBadge } from "@/components/pipeline-fields"
 import { api } from "@/lib/api"
+import { withDefaultOwner } from "@/lib/team"
 import type { LeaderEvent } from "@/lib/events"
 import { SIGNALS_INFO } from "@/lib/feature-info"
 import { allTags, usePeople, type Person } from "@/lib/people"
@@ -86,7 +87,7 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
 
   async function addPerson(p: Person) {
     try {
-      update(await api<Person>("PUT", `/pipeline/people/${p.id}`, {}))
+      update(await api<Person>("PUT", `/pipeline/people/${p.id}`, withDefaultOwner({})))
       setSelected(null)
       toast.success(`${p.name} added to the pipeline`)
     } catch (err) {

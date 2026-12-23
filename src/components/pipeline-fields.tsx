@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { UsersRoundIcon, XIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -8,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { api } from "@/lib/api"
+import { getViewingAs, withDefaultOwner } from "@/lib/team"
 import { parseDate } from "@/lib/events"
 import type { Person } from "@/lib/people"
 import { dueOf, money, STAGES, stageLabel, useCurrency, useTeam, type HistoryItem, type PipelineChange, type Stage } from "@/lib/pipeline"
@@ -108,7 +108,7 @@ export function PipelineFields({
           </Select>
         </label>
       </div>
-      {!team.length && <p className="text-xs text-muted-foreground">Add your team on the Follow-ups page to give leads an owner.</p>}
+      {!team.length && <p className="text-xs text-muted-foreground">Add your team on the My team page to give leads an owner.</p>}
       {entry && (
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Next follow-up
@@ -208,92 +208,14 @@ export function PersonPipeline({ person, onUpdated }: { person: Person; onUpdate
         entry={entry}
         history={history}
         onChange={async (c) => {
-          const updated = await api<Person>("PUT", `/pipeline/people/${person.id}`, c)
+          // Someone added to the pipeline without an owner goes to whoever Leader is viewed as.
+          const updated = await api<Person>("PUT", `/pipeline/people/${person.id}`, !entry && c.stage ? withDefaultOwner(c) : c)
           setEntry(updated.pipeline)
           setHistory(await api<HistoryItem[]>("GET", `/pipeline/people/${person.id}/history`))
           onUpdated?.(updated)
         }}
       />
     </section>
-  )
-}
-
-/** Edit the team: the people who can own leads and accounts. */
-export function TeamDialog() {
-  const { team, save } = useTeam()
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<string[]>([])
-  const [name, setName] = useState("")
-
-  function add() {
-    const n = name.replace(/\s+/g, " ").trim()
-    setName("")
-    if (n && !draft.some((d) => d.toLowerCase() === n.toLowerCase())) setDraft([...draft, n])
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        if (o) setDraft(team)
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <UsersRoundIcon />
-          Team{team.length ? ` · ${team.length}` : ""}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Team</DialogTitle>
-          <DialogDescription>The people who follow up leads and accounts. They’re offered as owners; renaming someone here doesn’t change leads they already own.</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap gap-1.5">
-          {draft.map((m) => (
-            <Badge key={m} variant="secondary" className="gap-1 pr-1 font-normal">
-              {m}
-              <button type="button" aria-label={`Remove ${m}`} className="rounded-sm p-0.5 hover:bg-background" onClick={() => setDraft(draft.filter((d) => d !== m))}>
-                <XIcon className="size-3" />
-              </button>
-            </Badge>
-          ))}
-          {!draft.length && <p className="text-sm text-muted-foreground">No one yet.</p>}
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            add()
-          }}
-        >
-          <Input placeholder="Name, e.g. Priya (sales)" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
-          <Button type="submit" variant="outline" disabled={!name.trim()}>
-            Add
-          </Button>
-        </form>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            onClick={async () => {
-              try {
-                await save(name.trim() ? [...draft, name] : draft)
-                setName("")
-                setOpen(false)
-                toast.success("Team saved")
-              } catch (err) {
-                toast.error(`Couldn’t save the team: ${(err as Error).message}`)
-              }
-            }}
-          >
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -305,7 +227,13 @@ export function AddToPipeline({ ids, onDone }: { ids: string[]; onDone: () => Pr
   const [busy, setBusy] = useState(false)
   const n = ids.length
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (o) setOwner(team.includes(getViewingAs()) ? getViewingAs() : NONE)
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" disabled={!n}>
           Add {n.toLocaleString("en-GB")} to pipeline

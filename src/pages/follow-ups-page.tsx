@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react"
-import { Building2Icon, ChevronDownIcon, ChevronRightIcon, UserIcon } from "lucide-react"
+import { Building2Icon, ChevronDownIcon, ChevronRightIcon, UserIcon, UsersRoundIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PersonSheet } from "@/components/person-sheet"
-import { FollowUp, PipelineFields, StageBadge, TeamDialog } from "@/components/pipeline-fields"
+import { FollowUp, PipelineFields, StageBadge } from "@/components/pipeline-fields"
 import { api } from "@/lib/api"
+import { getViewingAs, useViewingAs } from "@/lib/team"
 import type { LeaderEvent } from "@/lib/events"
 import { FOLLOW_UPS_INFO } from "@/lib/feature-info"
 import { allTags, usePeople, type Person } from "@/lib/people"
 import { daysSince, dueOf, isOpenStage, STAGES, useAccountPipeline, useTeam, type AccountEntry, type Stage } from "@/lib/pipeline"
-import { orgHref } from "@/lib/router"
+import { href, orgHref } from "@/lib/router"
 import { scoreLeads, useIcp } from "@/lib/scoring"
 import { PageHeader } from "@/pages/events-page"
 
@@ -34,7 +35,14 @@ export function FollowUpsPage({ events }: { events: LeaderEvent[] }) {
   const { accounts, update: updateAccount } = useAccountPipeline()
   const { team } = useTeam()
   const { icp } = useIcp()
-  const [owner, setOwner] = useState(ALL)
+  const [viewingAs] = useViewingAs()
+  const [owner, setOwner] = useState(() => getViewingAs() || ALL)
+  // Switching "Viewing as" in the sidebar switches the list.
+  const [lastViewing, setLastViewing] = useState(viewingAs)
+  if (viewingAs !== lastViewing) {
+    setLastViewing(viewingAs)
+    setOwner(viewingAs || ALL)
+  }
   const [selected, setSelected] = useState<Person | null>(null)
   const [openAccount, setOpenAccount] = useState<string | null>(null)
   const [showLater, setShowLater] = useState(false)
@@ -85,7 +93,14 @@ export function FollowUpsPage({ events }: { events: LeaderEvent[] }) {
   }
 
   const header = (
-    <PageHeader title="Follow-ups" info={FOLLOW_UPS_INFO} description="Your sales pipeline’s to-do list: who to follow up today, what’s coming up, and what’s gone quiet." action={<TeamDialog />} />
+    <PageHeader title="Follow-ups" info={FOLLOW_UPS_INFO} description="Your sales pipeline’s to-do list: who to follow up today, what’s coming up, and what’s gone quiet." action={
+        <Button variant="outline" size="sm" asChild>
+          <a href={href("/team")}>
+            <UsersRoundIcon />
+            My team{team.length ? ` · ${team.length}` : ""}
+          </a>
+        </Button>
+      } />
   )
   if (error)
     return (
