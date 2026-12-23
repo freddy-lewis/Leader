@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { ChampionBadge } from "@/components/champion-badge"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -321,9 +322,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
                                 <span className="font-medium">{l.person.name}</span>
                                 {l.person.seniority && DECISION_MAKERS.has(l.person.seniority) && <span className="ml-1.5 text-xs text-primary">{l.person.seniority}</span>}
                                 {l.champion && (
-                                  <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Brings colleagues along, or keeps coming and shows up">
-                                    Champion
-                                  </span>
+                                  <ChampionBadge plain record={l.record} className="ml-1.5" />
                                 )}
                                 <span className="block truncate text-xs text-muted-foreground">{l.person.role || "No job title"}</span>
                               </span>

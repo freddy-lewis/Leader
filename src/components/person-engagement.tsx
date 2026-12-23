@@ -1,6 +1,7 @@
 import { CircleCheckIcon, CircleSlashIcon, CompassIcon, HourglassIcon, MessageSquareQuoteIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 
-import { CHECKIN_COVERAGE, countedEvents, engagementOf } from "@/lib/engagement"
+import { ChampionBadge } from "@/components/champion-badge"
+import { CHECKIN_COVERAGE, countedEvents, engagementOf, isChampion } from "@/lib/engagement"
 import type { LeaderEvent } from "@/lib/events"
 import type { Person } from "@/lib/people"
 
@@ -65,7 +66,10 @@ export function PersonEngagement({ person, events }: { person: Person; events: L
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">Engagement</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-medium">Engagement</h3>
+        {isChampion(e) && <ChampionBadge record={e} />}
+      </div>
       {lines.length ? (
         <ul className="flex flex-col gap-1.5 text-sm">
           {lines.map((l, i) => (
