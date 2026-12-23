@@ -186,6 +186,7 @@ export function WinBackPage({ events }: { events: LeaderEvent[] }) {
       <PersonSheet
         person={selected}
         events={events}
+        people={all}
         onOpenChange={(open) => !open && setSelected(null)}
         onSetSeniority={async (p, seniority) => {
           const updated = await api<Person>("PATCH", `/people/${p.id}`, { seniority })

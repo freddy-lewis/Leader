@@ -403,6 +403,7 @@ export function EventDetailPage({
       <PersonSheet
         person={selected}
         events={events}
+        people={people}
         onOpenChange={(open) => !open && setSelected(null)}
         onUpdated={(updated) => {
           setEdited((prev) => new Map(prev).set(updated.id, updated))

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { AccountTimeline } from "@/components/account-timeline"
+import { CompanyIntros } from "@/components/warm-intros"
 import { IcpDialog } from "@/components/icp-dialog"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
@@ -158,6 +159,7 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
       <PersonSheet
         person={selected}
         events={events}
+        people={all}
         onOpenChange={(o) => !o && setSelected(null)}
         onSetSeniority={async (p, seniority) => update(await api<Person>("PATCH", `/people/${p.id}`, { seniority }))}
         onSetRoleGroup={async (p, roleGroup) => update(await api<Person>("PATCH", `/people/${p.id}`, { roleGroup }))}
@@ -305,6 +307,10 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
                             onSelect={setSelected}
                           />
                         </div>
+                      </div>
+                      <div className="mb-3 rounded-lg border bg-card p-3 whitespace-normal">
+                        <h3 className="mb-2 text-sm font-medium">Who can introduce you</h3>
+                        <CompanyIntros company={a.company} people={all ?? []} events={events} onSelect={setSelected} />
                       </div>
                       <p className="mb-2 text-xs text-muted-foreground">{a.reasons.join(" · ")}</p>
                       <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">

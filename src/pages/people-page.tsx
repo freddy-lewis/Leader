@@ -447,6 +447,7 @@ export function PeoplePage({ events }: { events: LeaderEvent[] }) {
       <PersonSheet
         person={selected}
         events={events}
+        people={people}
         onOpenChange={(open) => !open && setSelected(null)}
         onRemove={async (p) => {
           await api("DELETE", `/people/${p.id}`)
