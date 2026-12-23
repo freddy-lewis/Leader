@@ -482,7 +482,7 @@ export const CHECKIN_INFO: FeatureInfo = {
 }
 
 export const TEAM_INFO: FeatureInfo = {
-  title: "Team",
+  title: "My team",
   body: (
     <>
       <p>

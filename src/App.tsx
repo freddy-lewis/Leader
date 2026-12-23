@@ -51,7 +51,7 @@ const TITLES: Record<Route, string> = {
   "/win-back": "Win-back",
   "/speakers": "Speaker Scout",
   "/career-moves": "Career moves",
-  "/team": "Team",
+  "/team": "My team",
   "/today": "Today",
   "/leads": "Leads",
   "/accounts": "Accounts",

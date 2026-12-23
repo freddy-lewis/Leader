@@ -83,7 +83,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     {
       label: "Go-to-market",
       items: [
-        { title: "Team", icon: UsersRoundIcon, route: "/team" },
+        { title: "My team", icon: UsersRoundIcon, route: "/team" },
         { title: "Today", icon: SunIcon, route: "/today" },
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },

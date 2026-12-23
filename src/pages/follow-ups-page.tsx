@@ -97,7 +97,7 @@ export function FollowUpsPage({ events }: { events: LeaderEvent[] }) {
         <Button variant="outline" size="sm" asChild>
           <a href={href("/team")}>
             <UsersRoundIcon />
-            Team{team.length ? ` · ${team.length}` : ""}
+            My team{team.length ? ` · ${team.length}` : ""}
           </a>
         </Button>
       } />

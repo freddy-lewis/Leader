@@ -95,7 +95,7 @@ export function TeamPage({ events }: { events: LeaderEvent[] }) {
     toast.success(theirs ? `${member} removed. Their ${theirs} open ${theirs === 1 ? "entry is" : "entries are"} listed under Not on the team.` : `${member} removed`)
   }
 
-  const header = <PageHeader title="Team" info={TEAM_INFO} description="Who follows up leads and accounts, what each of you owns, and what nobody has picked up yet." />
+  const header = <PageHeader title="My team" info={TEAM_INFO} description="Who follows up leads and accounts, what each of you owns, and what nobody has picked up yet." />
   if (error)
     return (
       <div className="flex flex-col gap-6">

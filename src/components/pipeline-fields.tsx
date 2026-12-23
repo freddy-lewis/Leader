@@ -108,7 +108,7 @@ export function PipelineFields({
           </Select>
         </label>
       </div>
-      {!team.length && <p className="text-xs text-muted-foreground">Add your team on the Team page to give leads an owner.</p>}
+      {!team.length && <p className="text-xs text-muted-foreground">Add your team on the My team page to give leads an owner.</p>}
       {entry && (
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Next follow-up
