@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils"
 export function ChampionBadge({ record, plain, className }: { record: Engagement; plain?: boolean; className?: string }) {
   const why = championReasons(record)
   const label = plain ? (
-    <span tabIndex={0} className={cn("cursor-help text-xs text-emerald-700 underline decoration-dotted underline-offset-2 dark:text-emerald-400", className)}>
+    <span tabIndex={0} className={cn("cursor-help text-xs text-champion underline decoration-dotted underline-offset-2", className)}>
       Champion
     </span>
   ) : (
-    <Badge tabIndex={0} variant="outline" className={cn("cursor-help border-emerald-600/40 font-normal text-emerald-700 dark:text-emerald-400", className)}>
+    <Badge tabIndex={0} className={cn("cursor-help border-transparent bg-champion-bg font-normal text-champion", className)}>
       Champion
     </Badge>
   )

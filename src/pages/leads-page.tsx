@@ -55,9 +55,9 @@ function matchesStage(p: Person, f: StageFilter) {
 const n = (x: number) => x.toLocaleString("en-GB")
 
 const TIER_STYLE: Record<Tier, string> = {
-  Hot: "bg-primary text-primary-foreground",
-  Warm: "bg-primary/15 text-primary",
-  Nurture: "bg-muted text-muted-foreground",
+  Hot: "bg-hot-bg text-hot",
+  Warm: "bg-warm-bg text-warm",
+  Nurture: "bg-nurture-bg text-nurture",
 }
 
 export function TierBadge({ tier }: { tier: Tier }) {
@@ -71,7 +71,7 @@ export function ScoreBar({ fit, engagement, score }: { fit: number; engagement: 
       <span className="w-7 text-right font-medium tabular-nums">{score}</span>
       <div className="flex h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden>
         <div className="h-full bg-primary" style={{ width: `${fit}%` }} />
-        <div className="h-full bg-primary/40" style={{ width: `${engagement}%` }} />
+        <div className="h-full bg-primary/45" style={{ width: `${engagement}%` }} />
       </div>
     </div>
   )

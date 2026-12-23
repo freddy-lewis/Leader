@@ -476,10 +476,10 @@ export function PageHeader({
       <div className="flex w-full flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="font-heading text-3xl font-normal tracking-[-0.02em]">{title}</h1>
             {info && <InfoTip title={info.title}>{info.body}</InfoTip>}
           </div>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="mt-1.5 max-w-2xl text-[15px] text-muted-foreground">{description}</p>}
         </div>
         {action}
       </div>
