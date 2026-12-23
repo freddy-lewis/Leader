@@ -481,6 +481,29 @@ export const CHECKIN_INFO: FeatureInfo = {
   ),
 }
 
+export const TEAM_INFO: FeatureInfo = {
+  title: "Team",
+  body: (
+    <>
+      <p>
+        The people who follow up leads and accounts. Each card shows what they own (open entries by stage), what’s due today or overdue,
+        what they’ve won, value in opportunities, entries gone quiet for 21+ days, and when they last updated anything. Renaming someone
+        moves everything they own to the new name; removing someone keeps their name on their entries until you move them.
+      </p>
+      <p>
+        <strong>Viewing as</strong> (in the sidebar) says who’s using Leader in this browser. Today and Follow-ups open on their list, and
+        people and companies they add to the pipeline get them as owner. It isn’t a login: Leader runs on this computer and team members
+        don’t get emails.
+      </p>
+      <p>
+        <strong>Assign</strong> shares out open pipeline entries with no owner: someone at a company a teammate already owns goes to that
+        teammate, and the rest go in turn to whoever has least on their plate. <strong>Hot accounts with no owner</strong> lists the
+        companies worth covering; picking an owner adds the company at To contact.
+      </p>
+    </>
+  ),
+}
+
 export const TODAY_INFO: FeatureInfo = {
   title: "Today",
   body: (

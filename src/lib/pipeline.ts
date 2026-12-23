@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { api } from "@/lib/api"
+import { withDefaultOwner } from "@/lib/team"
 import { todayISO } from "@/lib/events"
 
 /**
@@ -67,30 +68,40 @@ export const daysSince = (iso: string) => Math.floor((Date.now() - Date.parse(is
 /** The team members who can own leads (the "team" setting). */
 export function useTeam() {
   const [team, setTeam] = useState<string[]>([])
+  /** What each member does ("Sales", "Partnerships"…), by name; optional. */
+  const [roles, setRoles] = useState<Record<string, string>>({})
+  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     let cancelled = false
-    api<{ value: { members: string[] } | null }>("GET", "/settings/team")
-      .then((r) => !cancelled && setTeam(r.value?.members ?? []))
-      .catch(() => {})
+    const load = () =>
+      api<{ value: TeamSetting | null }>("GET", "/settings/team")
+        .then((r) => {
+          if (cancelled) return
+          setTeam(r.value?.members ?? [])
+          setRoles(r.value?.roles ?? {})
+          setLoaded(true)
+        })
+        .catch(() => !cancelled && setLoaded(true))
+    void load()
+    window.addEventListener(TEAM_CHANGED, load)
     return () => {
       cancelled = true
+      window.removeEventListener(TEAM_CHANGED, load)
     }
   }, [])
-  async function save(members: string[]) {
+  async function save(members: string[], nextRoles: Record<string, string> = roles) {
     const clean = [...new Map(members.map((m) => m.replace(/\s+/g, " ").trim()).filter(Boolean).map((m) => [m.toLowerCase(), m])).values()]
-    await api("PUT", "/settings/team", { value: { members: clean } })
+    const keptRoles = Object.fromEntries(clean.flatMap((m) => (nextRoles[m]?.trim() ? [[m, nextRoles[m].trim().slice(0, 40)]] : [])))
+    await api("PUT", "/settings/team", { value: { members: clean, roles: keptRoles } })
     setTeam(clean)
+    setRoles(keptRoles)
     window.dispatchEvent(new Event(TEAM_CHANGED))
   }
-  useEffect(() => {
-    const reload = () =>
-      api<{ value: { members: string[] } | null }>("GET", "/settings/team")
-        .then((r) => setTeam(r.value?.members ?? []))
-        .catch(() => {})
-    window.addEventListener(TEAM_CHANGED, reload)
-    return () => window.removeEventListener(TEAM_CHANGED, reload)
-  }, [])
-  return { team, save }
+  return { team, roles, loaded, save }
+}
+interface TeamSetting {
+  members: string[]
+  roles?: Record<string, string>
 }
 const TEAM_CHANGED = "leader:team-changed"
 
@@ -107,7 +118,10 @@ export function useAccountPipeline() {
     }
   }, [])
   async function update(company: string, change: PipelineChange) {
-    const saved = await api<AccountEntry & { stage: Stage | null }>("PUT", "/pipeline/accounts", { company, ...change })
+    // A company added to the pipeline without an owner goes to whoever Leader is viewed as.
+    const isNew = !accounts?.get(company.toLowerCase())
+    const body = isNew && change.stage ? withDefaultOwner(change) : change
+    const saved = await api<AccountEntry & { stage: Stage | null }>("PUT", "/pipeline/accounts", { company, ...body })
     setAccounts((prev) => {
       const next = new Map(prev ?? [])
       if (saved.stage) next.set(company.toLowerCase(), saved as AccountEntry)

@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PersonSheet } from "@/components/person-sheet"
 import { PipelineFields, StageBadge } from "@/components/pipeline-fields"
 import { api } from "@/lib/api"
+import { getViewingAs, useViewingAs, withDefaultOwner } from "@/lib/team"
 import { todayISO, type LeaderEvent } from "@/lib/events"
 import { TODAY_INFO } from "@/lib/feature-info"
 import { allTags, usePeople, type Person } from "@/lib/people"
@@ -46,7 +47,14 @@ export function TodayPage({ events }: { events: LeaderEvent[] }) {
   const [changes, setChanges] = useState<JobChange[] | null>(null)
   const [moves, setMoves] = useState<RegistrationMove[] | null>(null)
   const [sent, setSent] = useState<Map<string, Set<string>> | null>(null)
-  const [owner, setOwner] = useState(ALL)
+  const [viewingAs] = useViewingAs()
+  const [owner, setOwner] = useState(() => getViewingAs() || ALL)
+  // Switching "Viewing as" in the sidebar switches the list.
+  const [lastViewing, setLastViewing] = useState(viewingAs)
+  if (viewingAs !== lastViewing) {
+    setLastViewing(viewingAs)
+    setOwner(viewingAs || ALL)
+  }
   const [selected, setSelected] = useState<Person | null>(null)
   const [openAccount, setOpenAccount] = useState<string | null>(null)
 
@@ -101,7 +109,7 @@ export function TodayPage({ events }: { events: LeaderEvent[] }) {
 
   async function addPerson(p: Person) {
     try {
-      update(await api<Person>("PUT", `/pipeline/people/${p.id}`, {}))
+      update(await api<Person>("PUT", `/pipeline/people/${p.id}`, withDefaultOwner({})))
       toast.success(`${p.name} added to the pipeline`)
     } catch (err) {
       toast.error(`Couldn’t add them: ${(err as Error).message}`)

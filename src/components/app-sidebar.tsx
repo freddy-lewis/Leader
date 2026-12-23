@@ -1,4 +1,7 @@
 import type { ComponentType } from "react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useTeam } from "@/lib/pipeline"
+import { useViewingAs } from "@/lib/team"
 import {
   BarChart3Icon,
   BriefcaseBusinessIcon,
@@ -9,6 +12,7 @@ import {
   HandCoinsIcon,
   HeartHandshakeIcon,
   SunIcon,
+  UsersRoundIcon,
   LightbulbIcon,
   ListTodoIcon,
   MailIcon,
@@ -79,6 +83,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     {
       label: "Go-to-market",
       items: [
+        { title: "Team", icon: UsersRoundIcon, route: "/team" },
         { title: "Today", icon: SunIcon, route: "/today" },
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
@@ -118,6 +123,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <ViewingAs />
       </SidebarHeader>
 
       <SidebarContent>
@@ -171,3 +177,36 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     </SidebarMenuItem>
   )
 }
+
+/** "Viewing as": whose list Today and Follow-ups open on, and who owns what you add to the pipeline. */
+function ViewingAs() {
+  const { team, loaded } = useTeam()
+  const [me, setMe] = useViewingAs()
+  if (!loaded) return null
+  if (!team.length)
+    return (
+      <a href={href("/team")} className="px-2 text-xs text-muted-foreground hover:text-primary group-data-[collapsible=icon]:hidden">
+        Add your team →
+      </a>
+    )
+  const value = team.includes(me) ? me : EVERYONE
+  return (
+    <div className="px-1 group-data-[collapsible=icon]:hidden">
+      <Select value={value} onValueChange={(v) => setMe(v === EVERYONE ? "" : v)}>
+        <SelectTrigger size="sm" className="w-full bg-background text-xs" aria-label="Viewing as">
+          <span className="text-muted-foreground">Viewing as</span>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={EVERYONE}>Everyone</SelectItem>
+          {team.map((m) => (
+            <SelectItem key={m} value={m}>
+              {m}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+const EVERYONE = "__everyone"
