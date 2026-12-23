@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 
-export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/career-moves" | "/leads" | "/accounts" | "/follow-ups" | "/impact" | "/signals" | "/recycle-bin" | "/privacy" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/playbook" | "/checkin" | "/organisations" | "/organisation"
+export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/career-moves" | "/today" | "/leads" | "/accounts" | "/follow-ups" | "/impact" | "/signals" | "/recycle-bin" | "/privacy" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/playbook" | "/checkin" | "/organisations" | "/organisation"
 
-export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/career-moves", "/leads", "/accounts", "/follow-ups", "/impact", "/signals", "/recycle-bin", "/privacy", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/playbook", "/checkin", "/organisations"]
+export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/career-moves", "/today", "/leads", "/accounts", "/follow-ups", "/impact", "/signals", "/recycle-bin", "/privacy", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/playbook", "/checkin", "/organisations"]
 const DEFAULT_ROUTE: Route = "/events"
 
 /** One event's page: #/events/<id>. */
