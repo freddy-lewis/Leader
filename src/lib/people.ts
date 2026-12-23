@@ -54,6 +54,7 @@ export interface Person {
   company: string // organisation merged with its other spellings ("IBM India Pvt Ltd" → "IBM"); "" when none given
   role: string // job title: their current one (enriched) once looked up, else as typed at registration
   registeredOrganisation: string // what they typed at registration (most recent)
+  registeredCompany: string // that organisation merged with its other spellings; "" when none given
   registeredRole: string // likewise, the job title
   engines: string[] // engines / warehouses they said they use on registration forms
   seniority: string | null // job title grouped by Jev (or by hand); null when no title or not classified yet

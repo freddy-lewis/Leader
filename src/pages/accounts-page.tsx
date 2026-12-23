@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, SearchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { AccountTimeline } from "@/components/account-timeline"
 import { IcpDialog } from "@/components/icp-dialog"
 import { PersonSheet } from "@/components/person-sheet"
 import { api } from "@/lib/api"
@@ -17,7 +18,9 @@ import { DECISION_MAKERS, scoreAccounts, scoreLeads, TIERS, useIcp, type Tier } 
 import { buildIndex, matches, parseQuery } from "@/lib/search"
 import { PageHeader } from "@/pages/events-page"
 import { FollowUp, PipelineFields, StageBadge } from "@/components/pipeline-fields"
-import { isOpenStage, stageLabel, useAccountPipeline } from "@/lib/pipeline"
+import { isOpenStage, stageLabel, useAccountPipeline, type HistoryItem } from "@/lib/pipeline"
+import type { PipelineHistory } from "@/lib/impact"
+import type { JobChange } from "@/lib/signals"
 import { ScoreBar, TierBadge } from "@/pages/leads-page"
 
 const PAGE = 100
@@ -39,6 +42,24 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<Person | null>(null)
+  // For the company timeline: job changes from repeat lookups and every person's pipeline steps.
+  const [changes, setChanges] = useState<JobChange[] | null>(null)
+  const [personHistory, setPersonHistory] = useState<Map<string, HistoryItem[]> | null>(null)
+  const anyOpen = open.size > 0
+  useEffect(() => {
+    if (!anyOpen) return
+    let cancelled = false
+    api<JobChange[]>("GET", "/signals/job-changes")
+      .then((c) => !cancelled && setChanges(c))
+      .catch(() => !cancelled && setChanges([]))
+    api<PipelineHistory>("GET", "/pipeline/history")
+      .then((h) => !cancelled && setPersonHistory(new Map(h.people.map((x) => [x.personId, x.history]))))
+      .catch(() => !cancelled && setPersonHistory(new Map()))
+    return () => {
+      cancelled = true
+    }
+    // Refetched each time a row is opened after all were closed, so pipeline edits show.
+  }, [anyOpen])
 
   const accounts = useMemo(() => (all && icp ? scoreAccounts(scoreLeads(all, events, icp)) : null), [all, events, icp])
   const engines = useMemo(() => {
@@ -267,9 +288,23 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
                 rows.push(
                   <TableRow key={`${a.company}-people`} className="bg-muted/30 hover:bg-muted/30">
                     <TableCell colSpan={9} className="px-4 py-3">
-                      <div className="mb-3 max-w-xl rounded-lg border bg-card p-3">
-                        <h3 className="mb-2 text-sm font-medium">Account pipeline</h3>
-                        <PipelineFields entry={entry ?? null} history={entry?.history ?? []} onChange={(c) => updatePipeline(a.company, c)} />
+                      <div className="mb-3 grid items-start gap-3 lg:grid-cols-2">
+                        <div className="rounded-lg border bg-card p-3">
+                          <h3 className="mb-2 text-sm font-medium">Account pipeline</h3>
+                          <PipelineFields entry={entry ?? null} history={entry?.history ?? []} onChange={(c) => updatePipeline(a.company, c)} />
+                        </div>
+                        <div className="rounded-lg border bg-card p-3 whitespace-normal">
+                          <h3 className="mb-2 text-sm font-medium">How you know them</h3>
+                          <AccountTimeline
+                            company={a.company}
+                            people={all ?? []}
+                            events={events}
+                            changes={changes}
+                            accountHistory={entry?.history ?? []}
+                            personHistory={personHistory}
+                            onSelect={setSelected}
+                          />
+                        </div>
                       </div>
                       <p className="mb-2 text-xs text-muted-foreground">{a.reasons.join(" · ")}</p>
                       <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">

@@ -80,6 +80,12 @@ export const ACCOUNTS_INFO: FeatureInfo = {
         <strong>Hot</strong> is 65 or more, <strong>Warm</strong> 40 or more. Open a company to see everyone there; the best contact is
         the person with the highest lead score. Students, freelancers and the like aren’t counted as companies.
       </p>
+      <p>
+        <strong>How you know them</strong> is the company’s timeline, newest first: each of your events with everyone from there who
+        registered (checked in, waitlisted, who invited them), the first one marked, people joining or leaving (dated when a repeat lookup
+        noticed it; moves found by comparing a lookup with the last registration are grouped, since the move itself isn’t dated), and
+        pipeline steps for the company and its people.
+      </p>
     </>
   ),
 }
