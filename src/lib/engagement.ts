@@ -92,3 +92,16 @@ export function engagementOf(p: Person, events: LeaderEvent[], counted = counted
  * a place at 4+ events with no no-shows (about the top 3% of regulars, while attendance is unknown).
  */
 export const isChampion = (e: Engagement) => e.referrals.length >= 1 || e.attended >= 2 || (e.hadPlace >= 4 && e.noShows === 0)
+
+/** What makes someone a champion, in plain words (tooltips and info boxes). */
+export const CHAMPION_RULE =
+  "A champion brought someone through their invite link, was checked in at 2 or more events, or had a place at 4 or more past events and never missed one where check-ins were reliable."
+
+/** Which of the champion rules this person meets, e.g. "Brought 2 people". */
+export function championReasons(e: Engagement): string[] {
+  const out: string[] = []
+  if (e.referrals.length) out.push(`Brought ${e.referrals.length} ${e.referrals.length === 1 ? "person" : "people"}`)
+  if (e.attended >= 2) out.push(`Checked in at ${e.attended} events`)
+  if (e.hadPlace >= 4 && e.noShows === 0) out.push(`Had a place at ${e.hadPlace} past events, no no-shows`)
+  return out
+}

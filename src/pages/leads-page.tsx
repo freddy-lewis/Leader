@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { DownloadIcon, SearchIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { ChampionBadge } from "@/components/champion-badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -323,9 +324,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
                     <div className="flex items-center gap-1.5 font-medium">
                       {p.name || <span className="text-muted-foreground italic">No name</span>}
                       {l.champion && (
-                        <Badge variant="outline" className="border-emerald-600/40 font-normal text-emerald-700 dark:text-emerald-400" title="Brings colleagues along, or keeps coming and shows up">
-                          Champion
-                        </Badge>
+                        <ChampionBadge record={l.record} />
                       )}
                     </div>
                     {p.tags.length > 0 && <div className="text-xs text-muted-foreground">{p.tags.join(" · ")}</div>}

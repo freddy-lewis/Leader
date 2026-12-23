@@ -57,7 +57,13 @@ export const LEADS_INFO: FeatureInfo = {
       </p>
       <p>
         <strong>Engagement</strong> (up to 50): +6 per past event they had a place at (up to 18), +6 if they’ve ever checked in, +12 if
-        they registered in the last 3 months (+6 in the last 6), +8 if they’re registered for an upcoming event, +6 if they’re speaking.
+        they registered in the last 3 months (+6 in the last 6), +8 if they’re registered for an upcoming event, +6 if they’re speaking,
+        +6 per person they brought through their invite link (up to 12), and −4 per no-show (up to −8).
+      </p>
+      <p>
+        A <strong>Champion</strong> brought someone through their invite link, was checked in at 2 or more events, or had a place at 4
+        or more past events and never missed one where check-ins were reliable (most places checked in). Hover the badge to see why
+        someone is one. Champions open doors: they’re suggested first for warm intros, and a champion changing jobs is a signal.
       </p>
       <p>
         <strong>Hot</strong> is 65 or more, <strong>Warm</strong> 40 or more, the rest <strong>Nurture</strong>.{" "}
@@ -85,6 +91,11 @@ export const ACCOUNTS_INFO: FeatureInfo = {
         registered (checked in, waitlisted, who invited them), the first one marked, people joining or leaving (dated when a repeat lookup
         noticed it; moves found by comparing a lookup with the last registration are grouped, since the move itself isn’t dated), and
         pipeline steps for the company and its people.
+      </p>
+      <p>
+        A <strong>Champion</strong> brought someone through their invite link, was checked in at 2 or more events, or had a place at 4
+        or more past events and never missed one where check-ins were reliable. Each adds 5 to the company’s score (up to 10), and they’re
+        listed first. Hover the badge to see why someone is one.
       </p>
       <p>
         <strong>Who can introduce you</strong>: people there who keep coming or are champions, people who used to work there, and
