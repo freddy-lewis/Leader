@@ -172,9 +172,11 @@ export const IMPACT_INFO: FeatureInfo = {
       </p>
       <p>
         <strong>Pipeline</strong>: when a person or company first reaches Meeting, Opportunity or Won, the step is credited to events.{" "}
-        <strong>Sourced</strong> is the first event that person (or anyone from that company) came to. <strong>Influenced</strong> is every
-        event they came to in the chosen window before the step, so one deal can count for several events; the summary line counts each
-        deal once. Values come from the deal value on Opportunity and Won. If a company is in the pipeline as an account, its people’s
+        Pick how the credit is shared: <strong>Influenced</strong> gives every event they came to in the chosen window before the step full
+        credit, so one deal can count for several events. <strong>First touch</strong> gives it only to the first event that person (or
+        anyone from that company) came to, the one that sourced it. <strong>Last touch</strong> gives it to the latest event before the
+        step. <strong>Even split</strong> shares it equally among those events (with the first one), so the events add up to the deals.
+        The summary line counts each deal once. If the models disagree, the answer depends on how you count. Values come from the deal value on Opportunity and Won. If a company is in the pipeline as an account, its people’s
         steps fold into it so a deal isn’t counted twice.
       </p>
     </>

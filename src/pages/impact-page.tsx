@@ -9,7 +9,7 @@ import { api } from "@/lib/api"
 import { downloadCsv, toCSV } from "@/lib/csv"
 import { formatEventDate, type LeaderEvent } from "@/lib/events"
 import { IMPACT_INFO } from "@/lib/feature-info"
-import { eventImpact, totals, type PipelineHistory, type Tally } from "@/lib/impact"
+import { eventImpact, MODELS, totals, weightOf, type Model, type PipelineHistory, type Tally } from "@/lib/impact"
 import { usePeople } from "@/lib/people"
 import { CURRENCIES, money, useCurrency, type Currency } from "@/lib/pipeline"
 import { eventHref, orgHref } from "@/lib/router"
@@ -19,6 +19,13 @@ import { PageHeader } from "@/pages/events-page"
 const WINDOWS = [90, 180, 365]
 const MILESTONE_LABEL = { meeting: "Meeting", opportunity: "Opportunity", won: "Won" } as const
 const n = (x: number) => x.toLocaleString("en-GB")
+
+const SUMMARY: Record<Model, string> = {
+  influenced: "influenced",
+  first: "sourced (first touch)",
+  last: "last touched",
+  even: "credited (even split)",
+}
 
 /**
  * Event impact: for each past event, who it reached and the meetings, opportunities and
@@ -30,7 +37,7 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
   const { currency, save: saveCurrency } = useCurrency()
   const [history, setHistory] = useState<PipelineHistory | null>(null)
   const [windowDays, setWindowDays] = useState(180)
-  const [credit, setCredit] = useState<"influenced" | "sourced">("influenced")
+  const [model, setModel] = useState<Model>("influenced")
   const [open, setOpen] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -50,16 +57,18 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
     return eventImpact(people, events, leads, history, hot, windowDays)
   }, [people, events, icp, history, windowDays])
 
-  const sourcedOnly = credit === "sourced"
-  const total = impacts ? totals(impacts, sourcedOnly) : null
+  const sourcedOnly = model === "first"
+  const total = impacts ? totals(impacts, model) : null
+  /** Even split gives shares: one decimal when it isn't a whole number. */
+  const count = (x: number) => (Number.isInteger(x) ? n(x) : x.toFixed(1))
   const fmt = (v: number) => (v ? money(v, currency, true) : "")
   const cell = (t: Tally, m: "meeting" | "opportunity" | "won") => {
-    const count = t[m]
+    const c = t[m]
     const value = m === "opportunity" ? t.opportunityValue : m === "won" ? t.wonValue : 0
-    if (!count) return <span className="text-muted-foreground">—</span>
+    if (!c) return <span className="text-muted-foreground">—</span>
     return (
       <span>
-        <span className="font-medium tabular-nums">{count}</span>
+        <span className="font-medium tabular-nums">{count(c)}</span>
         {value > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{fmt(value)}</span>}
       </span>
     )
@@ -82,7 +91,7 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
           "hot_companies",
           "via_guest_invite",
           "found_via",
-          ...["sourced", "influenced"].flatMap((k) => [`${k}_meetings`, `${k}_opportunities`, `${k}_opportunity_value`, `${k}_won`, `${k}_won_value`]),
+          ...MODELS.flatMap((m) => [`${m.value}_meetings`, `${m.value}_opportunities`, `${m.value}_opportunity_value`, `${m.value}_won`, `${m.value}_won_value`]),
           "currency",
         ],
         impacts.map((i) => [
@@ -97,7 +106,7 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
           i.hotCompanies.join("; "),
           String(i.viaInvite),
           i.channels.map((c) => `${c.source} ${c.people}`).join("; "),
-          ...[i.sourced, i.influenced].flatMap((t) => [t.meeting, t.opportunity, t.opportunityValue, t.won, t.wonValue].map(String)),
+          ...MODELS.map((m) => i.byModel[m.value]).flatMap((t) => [t.meeting, t.opportunity, t.opportunityValue, t.won, t.wonValue].map((x) => String(Math.round(x * 100) / 100))),
           currency,
         ]),
       ),
@@ -135,13 +144,12 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
       {header}
 
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={credit} onValueChange={(v) => v && setCredit(v as typeof credit)}>
-          <ToggleGroupItem value="influenced" title="Every event they came to in the window before the step">
-            Influenced
-          </ToggleGroupItem>
-          <ToggleGroupItem value="sourced" title="Only the first event they (or anyone from the company) came to">
-            Sourced
-          </ToggleGroupItem>
+        <ToggleGroup type="single" variant="outline" size="sm" value={model} onValueChange={(v) => v && setModel(v as Model)} aria-label="Credit model">
+          {MODELS.map((m) => (
+            <ToggleGroupItem key={m.value} value={m.value} title={m.hint}>
+              {m.label}
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
         <Select value={String(windowDays)} onValueChange={(v) => setWindowDays(Number(v))} disabled={sourcedOnly}>
           <SelectTrigger size="sm" className="w-44" aria-label="Window">
@@ -176,12 +184,12 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
       <p className="text-sm" role="status">
         {anyPipeline ? (
           <>
-            Across {n(impacts.length)} past events, {sourcedOnly ? "sourced" : "influenced"}: <strong>{n(total.meeting)}</strong>{" "}
+            Across {n(impacts.length)} past events, {SUMMARY[model]}: <strong>{n(total.meeting)}</strong>{" "}
             {total.meeting === 1 ? "meeting" : "meetings"}, <strong>{n(total.opportunity)}</strong>{" "}
             {total.opportunity === 1 ? "opportunity" : "opportunities"}
             {total.opportunityValue > 0 && ` worth ${money(total.opportunityValue, currency)}`} and <strong>{n(total.won)}</strong> won
-            {total.wonValue > 0 && ` worth ${money(total.wonValue, currency)}`}. Each deal counts once in this line, though several events
-            can share the credit below.
+            {total.wonValue > 0 && ` worth ${money(total.wonValue, currency)}`}. Each deal counts once in this line
+            {model === "influenced" ? ", though several events can share the credit below." : model === "even" ? "; events below get equal shares of each, so they add up to it." : "; one event below gets each."}
           </>
         ) : (
           <span className="text-muted-foreground">
@@ -214,11 +222,11 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
           </TableHeader>
           <TableBody>
             {impacts.flatMap((i) => {
-              const t = sourcedOnly ? i.sourced : i.influenced
+              const t = i.byModel[model]
               const isOpen = open.has(i.event.id)
               // One line per deal, at the furthest step it reached (credits come furthest first).
               const furthest = new Map<string, (typeof i.credits)[number]>()
-              for (const c of i.credits) if ((!sourcedOnly || c.sourced) && !furthest.has(`${c.kind}|${c.key}`)) furthest.set(`${c.kind}|${c.key}`, c)
+              for (const c of i.credits) if (weightOf(c, model) && !furthest.has(`${c.kind}|${c.key}`)) furthest.set(`${c.kind}|${c.key}`, c)
               const credits = [...furthest.values()]
               const rows = [
                 <TableRow
@@ -283,6 +291,7 @@ export function ImpactPage({ events }: { events: LeaderEvent[] }) {
                                     {" "}
                                     · {new Date(c.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                                     {c.sourced ? " · sourced here" : ""}
+                                    {model === "even" && c.share < 1 ? ` · ${Math.round(c.share * 100)}% share` : ""}
                                   </span>
                                 </li>
                               ))}

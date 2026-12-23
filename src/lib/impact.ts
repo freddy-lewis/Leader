@@ -16,7 +16,19 @@ import { DECISION_MAKERS, type Lead } from "@/lib/scoring"
  * - every event that **influenced** it: events they came to in the window before it.
  * A person's step is folded into their company's when the company's account reached the
  * same step, so one deal isn't counted twice.
+ *
+ * Models say how a step's credit is shared among those events: influenced (each gets it in
+ * full), first touch (the sourcing event only), last touch (the latest event before the step)
+ * and even split (each gets an equal share, so per-event numbers add up to the deals).
  */
+
+export type Model = "influenced" | "first" | "last" | "even"
+export const MODELS: { value: Model; label: string; hint: string }[] = [
+  { value: "influenced", label: "Influenced", hint: "Every event they came to in the window before the step gets full credit" },
+  { value: "first", label: "First touch", hint: "Only the first event they (or anyone from the company) came to: the one that sourced it" },
+  { value: "last", label: "Last touch", hint: "Only the latest event they came to before the step" },
+  { value: "even", label: "Even split", hint: "The events in the window (and the first one) share the credit equally" },
+]
 
 export const MILESTONES = ["meeting", "opportunity", "won"] as const
 export type Milestone = (typeof MILESTONES)[number]
@@ -39,7 +51,15 @@ export interface Step {
 
 export interface Credit extends Step {
   sourced: boolean
+  /** The latest of the credited events before the step. */
+  last: boolean
+  /** This event's equal share of the step (1 ÷ events credited). */
+  share: number
 }
+
+/** How much of a step an event gets under a model. */
+export const weightOf = (c: Credit, model: Model) =>
+  model === "influenced" ? 1 : model === "first" ? (c.sourced ? 1 : 0) : model === "last" ? (c.last ? 1 : 0) : c.share
 
 export interface Tally {
   meeting: number
@@ -65,6 +85,8 @@ export interface EventImpact {
   viaInvite: number
   sourced: Tally
   influenced: Tally
+  /** Credit under each model. */
+  byModel: Record<Model, Tally>
   credits: Credit[]
 }
 
@@ -142,8 +164,10 @@ export function eventImpact(
     const evs = s.kind === "person" ? (attended.get(s.key) ?? []) : companyEvents(s.company)
     const before = evs.filter((id) => dateOf.get(id)! <= day)
     const sourcedBy = before[0]
-    for (const id of new Set([...before.filter((id) => dateOf.get(id)! >= from), ...(sourcedBy ? [sourcedBy] : [])]))
-      credits.set(id, [...(credits.get(id) ?? []), { ...s, sourced: id === sourcedBy }])
+    const touched = [...new Set([...(sourcedBy ? [sourcedBy] : []), ...before.filter((id) => dateOf.get(id)! >= from)])]
+    const lastBy = touched.at(-1)
+    for (const id of touched)
+      credits.set(id, [...(credits.get(id) ?? []), { ...s, sourced: id === sourcedBy, last: id === lastBy, share: 1 / touched.length }])
   }
 
   // First event each person and company came to.
@@ -160,13 +184,14 @@ export function eventImpact(
       const here = people.filter((p) => attended.get(p.id)?.includes(event.id))
       const companies = new Set(here.map(company).filter(Boolean))
       const list = credits.get(event.id) ?? []
-      const tally = (only: boolean) => {
+      const tally = (model: Model) => {
         const t = emptyTally()
         for (const c of list) {
-          if (only && !c.sourced) continue
-          t[c.milestone]++
-          if (c.milestone === "opportunity") t.opportunityValue += c.value ?? 0
-          if (c.milestone === "won") t.wonValue += c.value ?? 0
+          const w = weightOf(c, model)
+          if (!w) continue
+          t[c.milestone] += w
+          if (c.milestone === "opportunity") t.opportunityValue += (c.value ?? 0) * w
+          if (c.milestone === "won") t.wonValue += (c.value ?? 0) * w
         }
         return t
       }
@@ -188,8 +213,9 @@ export function eventImpact(
             viaInvite: regs.filter((r) => r.referredById).length,
           }
         })(),
-        sourced: tally(true),
-        influenced: tally(false),
+        sourced: tally("first"),
+        influenced: tally("influenced"),
+        byModel: Object.fromEntries(MODELS.map((m) => [m.value, tally(m.value)])) as Record<Model, Tally>,
         credits: list.sort((a, b) => MILESTONES.indexOf(b.milestone) - MILESTONES.indexOf(a.milestone) || a.name.localeCompare(b.name)),
       }
     })
@@ -197,12 +223,12 @@ export function eventImpact(
 }
 
 /** Distinct steps across all events (each counted once, however many events it's credited to). */
-export function totals(impacts: EventImpact[], sourcedOnly: boolean) {
+export function totals(impacts: EventImpact[], model: Model) {
   const seen = new Set<string>()
   const t = emptyTally()
   for (const i of impacts)
     for (const c of i.credits) {
-      if (sourcedOnly && !c.sourced) continue
+      if (!weightOf(c, model)) continue
       const k = `${c.kind}|${c.key}|${c.milestone}`
       if (seen.has(k)) continue
       seen.add(k)
