@@ -8,6 +8,7 @@ import {
   ContactIcon,
   HandCoinsIcon,
   HeartHandshakeIcon,
+  SunIcon,
   LightbulbIcon,
   ListTodoIcon,
   MailIcon,
@@ -78,6 +79,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
     {
       label: "Go-to-market",
       items: [
+        { title: "Today", icon: SunIcon, route: "/today" },
         { title: "Leads", icon: TargetIcon, route: "/leads" },
         { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
         { title: "Signals", icon: RadarIcon, route: "/signals" },

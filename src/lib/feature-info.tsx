@@ -472,3 +472,21 @@ export const CHECKIN_INFO: FeatureInfo = {
     </>
   ),
 }
+
+export const TODAY_INFO: FeatureInfo = {
+  title: "Today",
+  body: (
+    <>
+      <p>
+        One list of what to do now, most urgent first: follow-ups due today or overdue, today’s event (check-in and who to meet), events in
+        the next 7 days (brief sales), events in the last 7 days whose guests haven’t all had a follow-up, signals from the last 14 days
+        nobody has picked up (champion moved, joined a Hot account, account heating up, new decision-maker, promoted, left an account),
+        the 5 best Hot leads not in the pipeline, and pipeline entries with no change for 21 days and nothing booked this week.
+      </p>
+      <p>
+        Each person or company appears once, at its most urgent. Filter by owner to see one person’s list; events, signals and leads have
+        no owner yet. Act from the list: add to the pipeline, update a stage, or open the briefing or check-in.
+      </p>
+    </>
+  ),
+}

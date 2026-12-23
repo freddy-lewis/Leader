@@ -24,6 +24,7 @@ import { CareerMovesPage } from "@/pages/career-moves-page"
 import { LeadsPage } from "@/pages/leads-page"
 import { AccountsPage } from "@/pages/accounts-page"
 import { FollowUpsPage } from "@/pages/follow-ups-page"
+import { TodayPage } from "@/pages/today-page"
 import { ImpactPage } from "@/pages/impact-page"
 import { SignalsPage } from "@/pages/signals-page"
 import { WinBackPage } from "@/pages/win-back-page"
@@ -49,6 +50,7 @@ const TITLES: Record<Route, string> = {
   "/win-back": "Win-back",
   "/speakers": "Speaker Scout",
   "/career-moves": "Career moves",
+  "/today": "Today",
   "/leads": "Leads",
   "/accounts": "Accounts",
   "/follow-ups": "Follow-ups",
@@ -140,6 +142,7 @@ export default function App() {
             {route === "/win-back" && <WinBackPage events={events} />}
             {route === "/speakers" && <SpeakersPage events={events} />}
             {route === "/career-moves" && <CareerMovesPage />}
+            {route === "/today" && <TodayPage events={events} />}
             {route === "/leads" && <LeadsPage events={events} />}
             {route === "/accounts" && <AccountsPage events={events} />}
             {route === "/follow-ups" && <FollowUpsPage events={events} />}
