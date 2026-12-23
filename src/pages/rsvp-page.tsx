@@ -46,7 +46,7 @@ export function RsvpPage({ token }: { token: string }) {
           ) : (
             <>
               <div className="flex flex-col gap-2">
-                <h1 className="font-heading text-2xl font-semibold tracking-tight">{message.event.name}</h1>
+                <h1 className="font-heading text-3xl font-normal tracking-[-0.02em]">{message.event.name}</h1>
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <CalendarIcon className="size-4" />
                   {formatEventDate(message.event)}

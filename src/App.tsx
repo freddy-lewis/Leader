@@ -91,7 +91,7 @@ export default function App() {
       <SidebarProvider>
         <AppSidebar route={route === "/event" || route === "/events/new" ? "/events" : route === "/organisation" ? "/organisations" : route} eventCount={events.length} />
         <SidebarInset className="min-w-0">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/60 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
             <span className="text-sm font-medium">{TITLES[route]}</span>

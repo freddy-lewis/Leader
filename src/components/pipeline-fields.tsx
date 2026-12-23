@@ -17,14 +17,18 @@ const NONE = "__none"
 const day = (d: string) => parseDate(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 
-/** A stage as a small badge: open stages in the accent colour, closed ones muted. */
+/** A stage as a small badge, each stage its own colour; closed ones muted, Won green. */
+const STAGE_TONE: Record<Stage, string> = {
+  toContact: "bg-stage-to-contact-bg text-stage-to-contact",
+  contacted: "bg-stage-contacted-bg text-stage-contacted",
+  meeting: "bg-stage-meeting-bg text-stage-meeting",
+  opportunity: "bg-stage-opportunity-bg text-stage-opportunity",
+  won: "bg-champion-bg text-champion",
+  lost: "bg-muted text-muted-foreground",
+  notNow: "bg-muted text-muted-foreground",
+}
 export function StageBadge({ stage, className }: { stage: Stage; className?: string }) {
-  const tone =
-    stage === "won"
-      ? "bg-primary text-primary-foreground"
-      : stage === "lost" || stage === "notNow"
-        ? "bg-muted text-muted-foreground"
-        : "bg-primary/15 text-primary"
+  const tone = STAGE_TONE[stage] ?? "bg-muted text-muted-foreground"
   return <Badge className={cn("font-normal", tone, className)}>{stageLabel(stage)}</Badge>
 }
 
