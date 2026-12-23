@@ -235,14 +235,16 @@ export function AccountsPage({ events }: { events: LeaderEvent[] }) {
               const rows = [
                 <TableRow key={a.company} className="cursor-pointer" onClick={() => toggle(a.company)} aria-expanded={isOpen}>
                   <TableCell className="max-w-72 align-top whitespace-normal">
-                    <div className="flex items-start gap-1.5">
+                    <div className="flex min-w-0 items-start gap-1.5">
                       {isOpen ? <ChevronDownIcon className="mt-0.5 size-4 shrink-0" /> : <ChevronRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
-                      <div>
+                      <div className="min-w-0">
                         <a href={orgHref(a.company)} onClick={(e) => e.stopPropagation()} className="font-medium hover:text-primary hover:underline">
                           {a.company}
                         </a>
-                        <div className="text-xs text-muted-foreground">
-                          {[a.orgType, a.stack.length ? `Uses ${a.stack.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                        <div className="truncate text-xs text-muted-foreground" title={a.stack.length ? `Uses ${a.stack.join(", ")}` : undefined}>
+                          {[a.orgType, a.stack.length ? `Uses ${a.stack.slice(0, 2).join(", ")}${a.stack.length > 2 ? ` +${a.stack.length - 2}` : ""}` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </div>
                       </div>
                     </div>

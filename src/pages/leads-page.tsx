@@ -319,7 +319,7 @@ export function LeadsPage({ events }: { events: LeaderEvent[] }) {
             {shown.slice(0, limit).map((l) => {
               const p = l.person
               return (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => setSelected(p)}>
+                <TableRow key={p.id} className={cn("cursor-pointer", selected?.id === p.id && "bg-secondary/70 hover:bg-secondary/70")} onClick={() => setSelected(p)}>
                   <TableCell className="align-top">
                     <div className="flex items-center gap-1.5 font-medium">
                       {p.name || <span className="text-muted-foreground italic">No name</span>}

@@ -198,9 +198,9 @@ const makeColumns = (topicsOf: (p: Person) => PersonTopic[]): ColumnDef<Person>[
     cell: ({ row: { original: p } }) => {
       const topics = topicsOf(p)
       if (!topics.length) return <Empty />
-      const shown = topics.slice(0, 3)
+      const shown = topics.slice(0, 2)
       return (
-        <span className="flex max-w-80 flex-wrap gap-1" title={topics.map((t) => `${t.topic} (${t.events})`).join("\n")}>
+        <span className="flex max-w-80 flex-nowrap items-center gap-1 overflow-hidden" title={topics.map((t) => `${t.topic} (${t.events})`).join("\n")}>
           {shown.map((t) => (
             <Badge key={t.topic} variant="outline" className="font-normal">
               {t.topic}

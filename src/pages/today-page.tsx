@@ -18,6 +18,7 @@ import { scoreAccounts, scoreLeads, useIcp } from "@/lib/scoring"
 import { buildSignals, type JobChange, type RegistrationMove } from "@/lib/signals"
 import { buildToday, FOLLOW_UP_DAYS, TODAY_KINDS, type TodayItem, type TodayKind } from "@/lib/today"
 import { PageHeader } from "@/pages/events-page"
+import { cn } from "@/lib/utils"
 
 const ALL = "__all"
 const UNASSIGNED = "__unassigned"
@@ -29,6 +30,21 @@ const ICONS: Record<TodayKind, typeof BellRingIcon> = {
   signal: RadarIcon,
   hotLead: FlameIcon,
   quiet: HourglassIcon,
+}
+/** Today's list in sections; a section with more than one kind labels each row. */
+const SECTIONS: { title: string; kinds: TodayKind[] }[] = [
+  { title: "Needs you now", kinds: ["due", "eventToday", "followUpsToSend"] },
+  { title: "Coming up this week", kinds: ["eventSoon"] },
+  { title: "Fresh signals", kinds: ["signal"] },
+  { title: "Hot leads to pick up", kinds: ["hotLead"] },
+  { title: "Gone quiet", kinds: ["quiet"] },
+]
+/** The icon's colour says what kind of thing it is. */
+function toneOf(i: TodayItem) {
+  if (i.kind === "due" || i.kind === "hotLead") return "bg-hot-bg text-hot"
+  if (i.kind === "signal") return i.signal?.type === "championMoved" ? "bg-champion-bg text-champion" : "bg-secondary text-secondary-foreground"
+  if (i.kind === "quiet") return "bg-muted text-muted-foreground"
+  return "bg-secondary text-secondary-foreground"
 }
 const kindLabel = (k: TodayKind) => TODAY_KINDS.find((x) => x.value === k)?.label ?? k
 
@@ -124,7 +140,7 @@ export function TodayPage({ events }: { events: LeaderEvent[] }) {
     }
   }
 
-  const header = <PageHeader title="Today" info={TODAY_INFO} description="What to do now, most urgent first: follow-ups, events, signals and leads in one list." />
+  const header = <PageHeader title="Today" info={TODAY_INFO} description="What to do now: follow-ups due, this week’s events, fresh signals and Hot leads, most urgent first." />
   if (error)
     return (
       <div className="flex flex-col gap-6">
@@ -191,8 +207,19 @@ export function TodayPage({ events }: { events: LeaderEvent[] }) {
     return null
   }
 
+  const count = (...kinds: TodayKind[]) => shown.filter((i) => kinds.includes(i.kind)).length
+  const overdue = shown.filter((i) => i.kind === "due" && i.priority > 1000).length
+  const nextEvent = shown.find((i) => i.kind === "eventToday") ?? shown.find((i) => i.kind === "eventSoon")
+  const champions = shown.filter((i) => i.signal?.type === "championMoved").length
+  const tiles = [
+    { label: "Due now", value: count("due"), note: overdue ? `${overdue} overdue` : "Nothing overdue", urgent: overdue > 0 },
+    { label: "Events this week", value: count("eventToday", "eventSoon"), note: nextEvent ? `Next: ${nextEvent.event?.name ?? nextEvent.title}` : "None coming up", urgent: false },
+    { label: "Fresh signals", value: count("signal"), note: champions ? `${champions} ${champions === 1 ? "champion" : "champions"} moved` : "From the last 2 weeks", urgent: false },
+    { label: "Hot leads to pick up", value: count("hotLead"), note: "Not in the pipeline yet", urgent: false },
+  ]
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {header}
       <PersonSheet
         person={selected}
@@ -231,43 +258,68 @@ export function TodayPage({ events }: { events: LeaderEvent[] }) {
         </p>
       </div>
 
-      {shown.length ? (
-        <ol className="rounded-xl border bg-card">
-          {shown.map((i) => {
-            const Icon = ICONS[i.kind]
-            return (
-              <li key={i.key} className="border-b px-3 py-3 last:border-b-0">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <Icon className="mt-0.5 size-4 shrink-0 text-primary" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Badge variant="secondary" className="font-normal">
-                          {kindLabel(i.kind)}
-                        </Badge>
-                        <span className="font-medium">{i.title}</span>
-                        {i.owner && <span className="text-xs text-muted-foreground">· {i.owner}</span>}
+      {shown.length > 0 && (
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {tiles.map((t) => (
+            <div key={t.label} className="rounded-2xl border bg-card px-4 py-3">
+              <dt className="text-xs text-muted-foreground">{t.label}</dt>
+              <dd className="mt-0.5 text-2xl font-normal tracking-tight tabular-nums">{t.value}</dd>
+              <dd className={cn("truncate text-xs", t.urgent ? "text-hot" : "text-muted-foreground")}>{t.note}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {SECTIONS.map((sec) => {
+        const list = shown.filter((i) => sec.kinds.includes(i.kind))
+        if (!list.length) return null
+        return (
+          <section key={sec.title} aria-labelledby={`today-${sec.kinds[0]}`} className="flex flex-col gap-2">
+            <h2 id={`today-${sec.kinds[0]}`} className="text-sm font-medium">
+              {sec.title} <span className="font-normal text-muted-foreground">· {list.length}</span>
+            </h2>
+            <ol className="rounded-2xl border bg-card">
+              {list.map((i) => {
+                const Icon = ICONS[i.kind]
+                return (
+                  <li key={i.key} className="border-b px-4 py-3.5 last:border-b-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", toneOf(i))} aria-hidden>
+                          <Icon className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            {sec.kinds.length > 1 && (
+                              <Badge variant="outline" className="font-normal text-muted-foreground">
+                                {kindLabel(i.kind)}
+                              </Badge>
+                            )}
+                            <span className="font-medium">{i.title}</span>
+                            {i.owner && <span className="text-xs text-muted-foreground">· {i.owner}</span>}
+                          </div>
+                          <p className="mt-0.5 text-sm text-muted-foreground">{i.detail}</p>
+                          {i.account && (
+                            <a href={orgHref(i.account.company)} className="text-xs text-primary hover:underline">
+                              Open {i.account.company}
+                            </a>
+                          )}
+                        </div>
                       </div>
-                      <p className="mt-0.5 text-sm text-muted-foreground">{i.detail}</p>
-                      {i.account && (
-                        <a href={orgHref(i.account.company)} className="text-xs text-primary hover:underline">
-                          Open {i.account.company}
-                        </a>
-                      )}
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions(i)}</div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions(i)}</div>
-                </div>
-                {i.account && openAccount === i.key && (
-                  <div className="mt-3 max-w-xl rounded-lg border p-3">
-                    <PipelineFields entry={i.account} history={i.account.history} onChange={(c) => updateAccount(i.account!.company, c)} />
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ol>
-      ) : null}
+                    {i.account && openAccount === i.key && (
+                      <div className="mt-3 ml-11 max-w-xl rounded-xl border p-3">
+                        <PipelineFields entry={i.account} history={i.account.history} onChange={(c) => updateAccount(i.account!.company, c)} />
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+        )
+      })}
       {items.moreSignals > 0 && (
         <p className="text-sm text-muted-foreground">
           {items.moreSignals} more {items.moreSignals === 1 ? "signal" : "signals"} on the{" "}

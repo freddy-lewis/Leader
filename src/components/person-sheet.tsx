@@ -54,8 +54,10 @@ export function PersonSheet({
   tagSuggestions?: string[]
 }) {
   return (
-    <Sheet open={!!person} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
+    // A side panel, not a pop-up: the page behind stays visible and usable, clicking
+    // another row switches person, and it closes with its X or Escape.
+    <Sheet open={!!person} onOpenChange={onOpenChange} modal={false}>
+      <SheetContent showOverlay={false} onInteractOutside={(e) => e.preventDefault()} className="w-full overflow-y-auto shadow-2xl data-[side=right]:sm:max-w-[34rem]">
         {person && (
           <PersonDetail key={person.id} person={person} events={events} people={people} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} onForgotten={onForgotten} tagSuggestions={tagSuggestions} />
         )}
