@@ -86,6 +86,12 @@ export const ACCOUNTS_INFO: FeatureInfo = {
         noticed it; moves found by comparing a lookup with the last registration are grouped, since the move itself isn’t dated), and
         pipeline steps for the company and its people.
       </p>
+      <p>
+        <strong>Who can introduce you</strong>: people there who keep coming or are champions, people who used to work there, and
+        people from elsewhere who invited its people through their invite link. Each person’s profile has the same for them: who
+        invited them, who they invited, and colleagues. Going to the same events only strengthens a link, since a big meetup doesn’t
+        mean two people met.
+      </p>
     </>
   ),
 }

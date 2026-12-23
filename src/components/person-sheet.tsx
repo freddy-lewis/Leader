@@ -12,6 +12,7 @@ import { parseDate, type LeaderEvent } from "@/lib/events"
 import { ROLE_GROUP_ORDER, SENIORITY_ORDER, eventCount, type Person, type Registration } from "@/lib/people"
 import { InfoTip } from "@/components/info-tip"
 import { PersonEngagement } from "@/components/person-engagement"
+import { PersonIntros } from "@/components/warm-intros"
 import { PersonPrivacy } from "@/components/person-privacy"
 import { PersonLabels } from "@/components/person-labels"
 import { PersonEnrichment } from "@/components/person-enrichment"
@@ -25,6 +26,7 @@ const fmt = (date: string) =>
 export function PersonSheet({
   person,
   events,
+  people,
   onOpenChange,
   onRemove,
   onSetSeniority,
@@ -35,6 +37,8 @@ export function PersonSheet({
 }: {
   person: Person | null
   events: LeaderEvent[]
+  /** Everyone, for "Who can introduce you". The section is hidden when omitted. */
+  people?: Person[] | null
   onOpenChange: (open: boolean) => void
   /** Move the person to the recycle bin. The button is hidden when this is omitted. */
   onRemove?: (p: Person) => Promise<void>
@@ -53,7 +57,7 @@ export function PersonSheet({
     <Sheet open={!!person} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
         {person && (
-          <PersonDetail key={person.id} person={person} events={events} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} onForgotten={onForgotten} tagSuggestions={tagSuggestions} />
+          <PersonDetail key={person.id} person={person} events={events} people={people} onRemove={onRemove} onSetSeniority={onSetSeniority} onSetRoleGroup={onSetRoleGroup} onUpdated={onUpdated} onForgotten={onForgotten} tagSuggestions={tagSuggestions} />
         )}
       </SheetContent>
     </Sheet>
@@ -63,6 +67,7 @@ export function PersonSheet({
 function PersonDetail({
   person: p,
   events,
+  people,
   onRemove,
   onSetSeniority,
   onSetRoleGroup,
@@ -72,6 +77,7 @@ function PersonDetail({
 }: {
   person: Person
   events: LeaderEvent[]
+  people?: Person[] | null
   onRemove?: (p: Person) => Promise<void>
   onSetSeniority?: (p: Person, seniority: string | null) => Promise<void>
   onSetRoleGroup?: (p: Person, roleGroup: string | null) => Promise<void>
@@ -178,6 +184,8 @@ function PersonDetail({
         <PersonLabels person={p} suggestions={tagSuggestions} onUpdated={onUpdated} />
 
         <PersonPipeline key={`pipeline-${p.id}`} person={p} onUpdated={onUpdated} />
+
+        {people && <PersonIntros person={p} people={people} events={events} />}
 
         <PersonEnrichment person={p} onUpdated={onUpdated} />
 

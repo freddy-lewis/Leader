@@ -204,6 +204,7 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
       <PersonSheet
         person={selected}
         events={events}
+        people={all}
         onOpenChange={(o) => !o && setSelected(null)}
         onSetSeniority={async (p, seniority) => update(await api<Person>("PATCH", `/people/${p.id}`, { seniority }))}
         onSetRoleGroup={async (p, roleGroup) => update(await api<Person>("PATCH", `/people/${p.id}`, { roleGroup }))}
