@@ -1,3 +1,4 @@
+import { countedEvents, engagementOf, isChampion, type Engagement } from "@/lib/engagement"
 import { todayISO, type LeaderEvent } from "@/lib/events"
 import { isOrganisation, type Person } from "@/lib/people"
 import { isOpenStage, type AccountEntry } from "@/lib/pipeline"
@@ -24,9 +25,20 @@ export interface JobChange {
   promoted: boolean
 }
 
-export type SignalType = "joinedHot" | "promoted" | "leftAccount" | "heat" | "newDecisionMaker" | "moved" | "newTitle"
+/** A move since registration: current employer (from a lookup) differs from their last registration. Dated by the lookup. */
+export interface RegistrationMove extends JobChange {
+  /** Date of the last event they gave the old employer at. */
+  lastSeenAt: string | null
+}
+
+export type SignalType = "championMoved" | "joinedHot" | "promoted" | "leftAccount" | "heat" | "newDecisionMaker" | "moved" | "newTitle"
 
 export const SIGNAL_TYPES: { value: SignalType; label: string; hint: string }[] = [
+  {
+    value: "championMoved",
+    label: "Champion moved",
+    hint: "One of your champions (brought people, or keeps coming) now works somewhere else: a friend inside a new company.",
+  },
   { value: "joinedHot", label: "Joined a Hot account", hint: "A past attendee now works at one of your Hot accounts: a warm way in." },
   { value: "promoted", label: "Promoted", hint: "Moved up the seniority ladder: more say over what gets bought." },
   { value: "heat", label: "Account heating up", hint: "3 or more people from one company registered for an upcoming event." },
@@ -59,17 +71,61 @@ export function buildSignals(
   changes: JobChange[],
   hotAccounts: Set<string>,
   accountPipeline: Map<string, AccountEntry>,
+  registrationMoves: RegistrationMove[] = [],
 ): Signal[] {
   // People who asked not to be contacted don't appear in signals, or in a company's count.
   people = people.filter((p) => !p.doNotContact)
   const byId = new Map(people.map((p) => [p.id, p]))
   const hot = new Set([...hotAccounts].map(lower))
   const out: Signal[] = []
+  const counted = countedEvents(events)
+  const engagement = new Map<string, Engagement>()
+  const champion = (p: Person) => {
+    if (!engagement.has(p.id)) engagement.set(p.id, engagementOf(p, events, counted))
+    return isChampion(engagement.get(p.id)!)
+  }
+  const championMoved = new Set<string>()
+
+  /** A champion now at another company: why they matter, and what the move means for your accounts. */
+  function championSignal(p: Person, c: JobChange) {
+    const e = engagement.get(p.id)!
+    const oldKey = lower(c.oldCompanyKey || c.oldCompany)
+    const newKey = lower(c.newCompanyKey || c.newCompany)
+    const events_ = (n: number) => `${n} event${n === 1 ? "" : "s"}`
+    const why = [
+      e.attended ? `Checked in at ${events_(e.attended)}` : e.hadPlace ? `Had a place at ${events_(e.hadPlace)}` : "",
+      e.referrals.length ? `brought ${e.referrals.length} ${e.referrals.length === 1 ? "person" : "people"}` : "",
+    ].filter(Boolean)
+    const from = [c.oldTitle, c.oldCompany].filter(Boolean).join(" at ")
+    const to = [c.newTitle, c.newCompany].filter(Boolean).join(" at ")
+    const left = accountPipeline.get(oldKey)
+    const notes = [
+      hot.has(newKey) ? `${c.newCompanyKey || c.newCompany} is a Hot account` : "",
+      accountPipeline.get(newKey) ? `${c.newCompanyKey || c.newCompany} is in your pipeline` : "",
+      left && isOpenStage(left.stage) ? `you lose your contact at ${c.oldCompanyKey || c.oldCompany}, which is in your pipeline` : "",
+      c.promoted ? `promoted (${c.seniorityBefore} → ${c.seniorityAfter})` : "",
+    ].filter(Boolean)
+    championMoved.add(p.id)
+    out.push({
+      type: "championMoved",
+      date: c.detectedAt,
+      person: p,
+      company: c.newCompanyKey || c.newCompany,
+      people: [p],
+      text: `${why.length ? `${why.join(", ")}. ` : ""}Was ${from || "?"}, now ${to}.${notes.length ? ` ${notes.map((n) => n[0].toUpperCase() + n.slice(1)).join(". ")}.` : ""}`,
+      event: null,
+      weight: (hot.has(newKey) ? 1000 : 0) + (left && isOpenStage(left.stage) ? 500 : 0) + e.referrals.length * 10 + e.attended * 5 + e.hadPlace,
+    })
+  }
 
   // Job changes: one signal per change, the most useful reading of it.
   for (const c of changes) {
     const p = byId.get(c.personId)
     if (!p) continue
+    if (c.newEmployer && champion(p)) {
+      if (!championMoved.has(p.id)) championSignal(p, c)
+      continue
+    }
     const oldKey = lower(c.oldCompanyKey || c.oldCompany)
     const newKey = lower(c.newCompanyKey || c.newCompany)
     const leftOpenAccount = c.newEmployer && (() => {
@@ -90,6 +146,12 @@ export function buildSignals(
     const to = [c.newTitle, c.newCompany].filter(Boolean).join(" at ")
     const extra = c.promoted && type !== "promoted" ? ` · promoted (${c.seniorityBefore} → ${c.seniorityAfter})` : type === "promoted" ? ` (${c.seniorityBefore} → ${c.seniorityAfter})` : ""
     out.push({ type, date: c.detectedAt, person: p, company: c.newCompanyKey || c.newCompany, people: [p], text: `${from} → ${to}${extra}`, event: null, weight: 0 })
+  }
+
+  // Champions who moved since they last registered (no repeat lookup needed): the newest lookup dates it.
+  for (const m of registrationMoves) {
+    const p = byId.get(m.personId)
+    if (p && !championMoved.has(p.id) && champion(p)) championSignal(p, m)
   }
 
   // Upcoming events: account heat and first-time decision-makers.

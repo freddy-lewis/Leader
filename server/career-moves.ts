@@ -44,9 +44,19 @@ export function companyMatcher() {
     if (ca === cb || groupKey(ca) === groupKey(cb) || groupKey(a) === groupKey(b)) return true
     const [ka, kb] = [groupKey(ca), groupKey(cb)].sort((x, y) => x.length - y.length)
     if (ka.length >= 3 && kb.startsWith(ka)) return true
+    // One name the end of the other: "Chase" and "JPMorganChase".
+    if (ka.length >= 5 && kb.endsWith(ka)) return true
     const firstWord = (x: string) => normalise(x).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0] ?? ""
     const fa = firstWord(ca)
-    return fa.length >= 4 && fa === firstWord(cb)
+    if (fa.length >= 4 && fa === firstWord(cb)) return true
+    // An acronym of the other name's first words: "SG" and "Societe Generale Global Solution Centre".
+    const acronym = (short: string, long: string) => {
+      const letters = short.replace(/[^A-Za-z]/g, "")
+      if (letters.length < 2 || letters.length > 5 || letters !== letters.toUpperCase() || /\s/.test(short.trim())) return false
+      const words = normalise(long).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)
+      return words.length >= letters.length && words.slice(0, letters.length).map((w) => w[0]).join("") === letters.toLowerCase()
+    }
+    return [a, ca].some((x) => [b, cb].some((y) => acronym(x, y) || acronym(y, x)))
   }
   return { companyOf, sameCompany }
 }

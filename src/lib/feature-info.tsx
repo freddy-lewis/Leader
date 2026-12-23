@@ -132,6 +132,12 @@ export const SIGNALS_INFO: FeatureInfo = {
   body: (
     <>
       <p>
+        <strong>Champion moved</strong>: someone who brought people through their invite link, was checked in at 2 or more events, or had
+        a place at 4 or more with no no-shows, and now works at a different company. Found on a repeat lookup, or by comparing their
+        current job with the organisation they gave at their last registration (dated by the lookup). Add the person and their new
+        company to the pipeline from the signal.
+      </p>
+      <p>
         <strong>Job changes</strong> come from looking people up again. When a lookup finds a different job title or employer, Leader
         keeps the old one and notes the date. Each change shows once, as the most useful of: joined a Hot account, promoted (up the ladder
         Student, Engineer, Senior/Lead engineer, Manager, Executive/Founder), left an account in your pipeline, new employer, new job

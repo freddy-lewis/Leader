@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { ArrowUpRightIcon, Building2Icon, FlameIcon, LogOutIcon, MoveRightIcon, PenLineIcon, UserPlusIcon } from "lucide-react"
+import { ArrowUpRightIcon, Building2Icon, HeartHandshakeIcon, FlameIcon, LogOutIcon, MoveRightIcon, PenLineIcon, UserPlusIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,10 +15,11 @@ import { allTags, usePeople, type Person } from "@/lib/people"
 import { useAccountPipeline } from "@/lib/pipeline"
 import { eventHref, href, orgHref } from "@/lib/router"
 import { scoreAccounts, scoreLeads, useIcp } from "@/lib/scoring"
-import { buildSignals, SIGNAL_TYPES, signalLabel, type JobChange, type Signal, type SignalType } from "@/lib/signals"
+import { buildSignals, SIGNAL_TYPES, signalLabel, type JobChange, type RegistrationMove, type Signal, type SignalType } from "@/lib/signals"
 import { PageHeader } from "@/pages/events-page"
 
 const ICONS: Record<SignalType, typeof FlameIcon> = {
+  championMoved: HeartHandshakeIcon,
   joinedHot: ArrowUpRightIcon,
   promoted: ArrowUpRightIcon,
   heat: FlameIcon,
@@ -46,6 +47,7 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
   const { icp } = useIcp()
   const { accounts: pipeline, update: updateAccount } = useAccountPipeline()
   const [changes, setChanges] = useState<JobChange[] | null>(null)
+  const [moves, setMoves] = useState<RegistrationMove[] | null>(null)
   const [type, setType] = useState<SignalType | "all">("all")
   const [windowDays, setWindowDays] = useState("90")
   const [selected, setSelected] = useState<Person | null>(null)
@@ -55,17 +57,20 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
     api<JobChange[]>("GET", "/signals/job-changes")
       .then((c) => !cancelled && setChanges(c))
       .catch(() => !cancelled && setChanges([]))
+    api<RegistrationMove[]>("GET", "/signals/registration-moves")
+      .then((m) => !cancelled && setMoves(m))
+      .catch(() => !cancelled && setMoves([]))
     return () => {
       cancelled = true
     }
   }, [])
 
   const signals = useMemo(() => {
-    if (!all || !icp || !changes || !pipeline) return null
+    if (!all || !icp || !changes || !moves || !pipeline) return null
     const hot = new Set(scoreAccounts(scoreLeads(all, events, icp)).filter((a) => a.tier === "Hot").map((a) => a.company))
     const cutoff = windowDays === "all" ? "" : daysAgo(Number(windowDays))
-    return buildSignals(all, events, changes, hot, pipeline).filter((s) => s.event || s.date >= cutoff)
-  }, [all, events, icp, changes, pipeline, windowDays])
+    return buildSignals(all, events, changes, hot, pipeline, moves).filter((s) => s.event || s.date >= cutoff)
+  }, [all, events, icp, changes, moves, pipeline, windowDays])
 
   const counts = useMemo(() => {
     const c = new Map<string, number>()
@@ -98,7 +103,7 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
     }
   }
 
-  const header = <PageHeader title="Signals" info={SIGNALS_INFO} description="Job changes, promotions and companies showing up for your next event: worth acting on while they’re fresh." />
+  const header = <PageHeader title="Signals" info={SIGNALS_INFO} description="Champions who moved, job changes, promotions and companies showing up for your next event: worth acting on while they’re fresh." />
   if (error)
     return (
       <div className="flex flex-col gap-6">
@@ -161,7 +166,18 @@ export function SignalsPage({ events }: { events: LeaderEvent[] }) {
             )}
           </div>
         </div>
-        <div className="shrink-0">
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {s.type === "championMoved" && s.company && (
+            account ? (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                Company <StageBadge stage={account.stage} />
+              </span>
+            ) : (
+              <Button size="sm" variant="outline" title={`Add ${s.company} to the pipeline at To contact`} onClick={() => void addAccount(s.company)}>
+                Add company to pipeline
+              </Button>
+            )
+          )}
           {p ? (
             p.pipeline ? (
               <StageBadge stage={p.pipeline.stage} />
