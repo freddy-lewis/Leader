@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 export type Route = "/events" | "/events/new" | "/event" | "/emails" | "/rsvp" | "/guests" | "/people" | "/win-back" | "/speakers" | "/career-moves" | "/team" | "/today" | "/leads" | "/accounts" | "/follow-ups" | "/impact" | "/signals" | "/recycle-bin" | "/privacy" | "/analytics" | "/turnout" | "/topics" | "/approvals" | "/mix" | "/playbook" | "/checkin" | "/organisations" | "/organisation"
 
 export const ROUTES: Route[] = ["/events", "/events/new", "/emails", "/guests", "/people", "/win-back", "/speakers", "/career-moves", "/team", "/today", "/leads", "/accounts", "/follow-ups", "/impact", "/signals", "/recycle-bin", "/privacy", "/analytics", "/turnout", "/topics", "/approvals", "/mix", "/playbook", "/checkin", "/organisations"]
-const DEFAULT_ROUTE: Route = "/events"
+const DEFAULT_ROUTE: Route = "/today"
 
 /** One event's page: #/events/<id>. */
 const EVENT_PATH = /^\/events\/([\w-]+)$/

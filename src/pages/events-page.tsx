@@ -52,7 +52,8 @@ export function EventsPage({
   /** Called after an event's invite list is saved, to refresh counts. */
   onGuestsSaved: () => void
 }) {
-  const [filter, setFilter] = useState<Filter>("upcoming")
+  // Until you pick one: upcoming events, or past ones when nothing is coming up.
+  const [chosen, setFilter] = useState<Filter | null>(null)
   const [editing, setEditing] = useState<LeaderEvent | null>(null)
   const [guestsFor, setGuestsFor] = useState<LeaderEvent | null>(null)
   const today = todayISO()
@@ -63,6 +64,7 @@ export function EventsPage({
   const isPast = (e: LeaderEvent) => !e.date || e.date < today
   const upcoming = events.filter((e) => !isPast(e)).sort(byDate)
   const past = events.filter(isPast).sort((a, b) => byDate(b, a))
+  const filter: Filter = chosen ?? (upcoming.length ? "upcoming" : "past")
   const shown = filter === "upcoming" ? upcoming : filter === "past" ? past : [...upcoming, ...past]
 
   return (
