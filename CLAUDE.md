@@ -1,6 +1,6 @@
 # Leader
 
-A local event and guest manager for community events: Vite + React web app, small Node API on SQLite (`node:sqlite`). It runs only on the organiser's own computer and nothing is hosted. The outside services are Jev (TypeSafe), for classifying job titles, and treg (treg.to), for looking people up when the organiser asks. For features, stack, scripts and the API, see [README.md](README.md).
+A local event and guest manager for community events: Vite + React web app, small Node API on SQLite (`node:sqlite`). It runs only on the organiser's own computer and nothing is hosted. The outside services are Jev (TypeSafe), for classifying job titles, and treg (treg.to), for looking people up when the organiser asks. For every feature and where to find it, see [docs/FEATURES.md](docs/FEATURES.md); for stack, scripts and the API, see [README.md](README.md).
 
 ## Rules
 
@@ -8,6 +8,7 @@ A local event and guest manager for community events: Vite + React web app, smal
 - **Never send guest details** (names, emails, LinkedIn) to any outside service, with one exception: person enrichment sends treg one identifier per person (their LinkedIn URL, or one email if they have none), only when the organiser starts a run, never for anyone tagged `no-enrich`, and in the request body, never the URL. Never their name or anything from the guest list. Jev only receives job title, years in data, organisation and role area.
 - **Jev is internal.** Never name Jev (or TypeSafe) in the app's UI: labels, tooltips, info boxes and toasts say "grouped" or "automatic" instead. Code comments and these docs can name it.
 - **The organiser is excluded from the people data.** They're removed through the recycle bin (`excluded_people`) and must stay out of the master list, counts and analytics.
+- **Keep [docs/FEATURES.md](docs/FEATURES.md) up to date.** It lists every feature, what it does and where to find it. Any PR that adds, removes, renames or moves a feature, or changes where it's found, updates the feature's row and adds a line under Changes in the same PR.
 - **Ask before committing or pushing.** Work on a `feat/…` branch from an up-to-date `main`, one PR per feature. Before pushing more commits to a PR branch, check the PR is still open; merged PRs need a new branch and PR. Commit messages are short and plain ("Put back buttons top left on every sub-page").
 
 ## Running it
