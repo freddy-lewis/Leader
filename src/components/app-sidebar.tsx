@@ -1,10 +1,12 @@
-import type { ComponentType } from "react"
+import { useState, type ComponentType } from "react"
+import { cn } from "@/lib/utils"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTeam } from "@/lib/pipeline"
 import { useViewingAs } from "@/lib/team"
 import {
   BarChart3Icon,
   BriefcaseBusinessIcon,
+  ChevronRightIcon,
   Building2Icon,
   CalendarDaysIcon,
   ClipboardListIcon,
@@ -42,6 +44,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { EnrichmentProgress } from "@/components/enrichment-progress"
 import { href, type Route } from "@/lib/router"
@@ -53,49 +56,42 @@ interface NavItem {
   badge?: string | number
 }
 
+const OPEN_KEY = "leader-sidebar-open"
+
+function readOpen(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as Record<string, boolean>
+  } catch {
+    return {}
+  }
+}
+
 export function AppSidebar({ route, eventCount }: { route: Route; eventCount: number }) {
+  const { state } = useSidebar()
+  const [open, setOpen] = useState<Record<string, boolean>>(readOpen)
+  const main: NavItem[] = [
+    { title: "Today", icon: SunIcon, route: "/today" },
+    { title: "Leads", icon: TargetIcon, route: "/leads" },
+    { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
+    { title: "Follow-ups", icon: ListTodoIcon, route: "/follow-ups" },
+    { title: "Signals", icon: RadarIcon, route: "/signals" },
+    { title: "Events", icon: CalendarDaysIcon, route: "/events", badge: eventCount || undefined },
+  ]
+  // Everything else, in groups that fold away. A group opens by itself when you're on one of its pages.
   const groups: { label: string; items: NavItem[] }[] = [
     {
-      label: "Events",
+      label: "Event tools",
       items: [
-        { title: "All events", icon: CalendarDaysIcon, route: "/events", badge: eventCount || undefined },
-      ],
-    },
-    {
-      label: "People",
-      items: [
-        { title: "Master list", icon: ContactIcon, route: "/people" },
-        { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
-        { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
-        { title: "Career moves", icon: TrendingUpIcon, route: "/career-moves" },
-        { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
-        { title: "Privacy", icon: ShieldCheckIcon, route: "/privacy" },
-      ],
-    },
-    {
-      label: "Guests",
-      items: [
-        { title: "Guest list", icon: UsersIcon, route: "/guests" },
         { title: "Check-in", icon: ScanLineIcon, route: "/checkin" },
         { title: "Email guests", icon: MailIcon, route: "/emails" },
-      ],
-    },
-    {
-      label: "Go-to-market",
-      items: [
-        { title: "My team", icon: UsersRoundIcon, route: "/team" },
-        { title: "Today", icon: SunIcon, route: "/today" },
-        { title: "Leads", icon: TargetIcon, route: "/leads" },
-        { title: "Accounts", icon: BriefcaseBusinessIcon, route: "/accounts" },
-        { title: "Signals", icon: RadarIcon, route: "/signals" },
         { title: "Event playbook", icon: ClipboardListIcon, route: "/playbook" },
-        { title: "Follow-ups", icon: ListTodoIcon, route: "/follow-ups" },
-        { title: "Event impact", icon: HandCoinsIcon, route: "/impact" },
+        { title: "Guest lists", icon: UsersIcon, route: "/guests" },
       ],
     },
     {
       label: "Insights",
       items: [
+        { title: "Event impact", icon: HandCoinsIcon, route: "/impact" },
         { title: "Analytics", icon: BarChart3Icon, route: "/analytics" },
         { title: "Audience mix", icon: PieChartIcon, route: "/mix" },
         { title: "Turnout", icon: UserCheckIcon, route: "/turnout" },
@@ -103,7 +99,34 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         { title: "Organisations", icon: Building2Icon, route: "/organisations" },
       ],
     },
+    {
+      label: "People",
+      items: [
+        { title: "Everyone", icon: ContactIcon, route: "/people" },
+        { title: "Speaker Scout", icon: MicIcon, route: "/speakers" },
+        { title: "Win-back", icon: HeartHandshakeIcon, route: "/win-back" },
+        { title: "Career moves", icon: TrendingUpIcon, route: "/career-moves" },
+      ],
+    },
+    {
+      label: "Team and data",
+      items: [
+        { title: "My team", icon: UsersRoundIcon, route: "/team" },
+        { title: "Privacy", icon: ShieldCheckIcon, route: "/privacy" },
+        { title: "Recycle bin", icon: Trash2Icon, route: "/recycle-bin" },
+      ],
+    },
   ]
+
+  function toggle(label: string, now: boolean) {
+    const next = { ...open, [label]: !now }
+    setOpen(next)
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify(next))
+    } catch {
+      // Private mode: the groups just won't remember.
+    }
+  }
 
   return (
     <Sidebar collapsible="icon">
@@ -111,7 +134,7 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <a href={href("/events")}>
+              <a href={href("/today")}>
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary font-semibold text-primary-foreground">
                   L
                 </div>
@@ -127,18 +150,47 @@ export function AppSidebar({ route, eventCount }: { route: Route; eventCount: nu
       </SidebarHeader>
 
       <SidebarContent>
-        {groups.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => (
-                  <NavLink key={item.title} item={item} active={item.route === route} />
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {main.map((item) => (
+                <NavLink key={item.title} item={item} active={item.route === route} />
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        {groups.map((group) => {
+          const here = group.items.some((i) => i.route === route)
+          // Folded to icons, every item shows; otherwise a group is open when chosen or when you're on one of its pages.
+          const isOpen = state === "collapsed" || here || !!open[group.label]
+          const id = `nav-${group.label.replace(/\W+/g, "-").toLowerCase()}`
+          return (
+            <SidebarGroup key={group.label} className="py-1">
+              <SidebarGroupLabel asChild>
+                <button
+                  type="button"
+                  onClick={() => toggle(group.label, isOpen)}
+                  aria-expanded={isOpen}
+                  aria-controls={id}
+                  disabled={here}
+                  className="w-full justify-between hover:text-sidebar-foreground disabled:cursor-default"
+                >
+                  {group.label}
+                  <ChevronRightIcon className={cn("transition-transform", isOpen && "rotate-90", here && "opacity-0")} />
+                </button>
+              </SidebarGroupLabel>
+              {isOpen && (
+                <SidebarGroupContent id={id}>
+                  <SidebarMenu>
+                    {group.items.map((item) => (
+                      <NavLink key={item.title} item={item} active={item.route === route} />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              )}
+            </SidebarGroup>
+          )
+        })}
       </SidebarContent>
 
       <SidebarFooter>
